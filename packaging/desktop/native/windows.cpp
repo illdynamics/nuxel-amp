@@ -9,8 +9,8 @@
 #include <cwchar>
 #include "events.h"
 using namespace winrt;
-using namespace Windows::Media;
-using namespace Windows::Foundation;
+using namespace winrt::Windows::Media;
+using namespace winrt::Windows::Foundation;
 #define EXPORT extern "C" __declspec(dllexport)
 static SystemMediaTransportControls smtc{nullptr};
 static event_token button{}, seek{};

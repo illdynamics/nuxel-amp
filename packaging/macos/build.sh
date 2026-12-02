@@ -17,15 +17,28 @@ DYLD_LIBRARY_PATH="$CONDA_PREFIX/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
 app="$PWD/dist/Nuxel Amp.app"
 # Relocate GStreamer and generate the registry, then re-sign the modified app.
 python packaging/desktop/pyi_gstreamer.py "$app" "$CONDA_PREFIX"
-# PyInstaller ad-hoc signs the bundle. The files we just added are not sealed, so
-# sign only those nested libraries and then the outer app. Ad-hoc: not a public
+# Re-seal the bundle after relocation. PyInstaller ad-hoc signs the original
+# code, but the GStreamer scanner and helper tools we just copied are unsigned;
+# re-sign every Mach-O object then the outer bundle. Ad-hoc: not a public
 # release signature; public releases require Developer ID + notarization.
 python - "$app" <<'PY'
 import subprocess,sys
 from pathlib import Path
 app=Path(sys.argv[1])
-code=[p for p in app.rglob('*') if p.is_file() and p.suffix in ('.dylib',) or p.name=='gst-plugin-scanner' or p.suffix in ('.so',)]
-for p in sorted(code,key=lambda p:len(p.parts),reverse=True):
+# Sign every Mach-O object (dylibs, .so bundles, GStreamer scanner and bare
+# helper executables such as ffmpeg/flac/gst-inspect/gst-launch) deepest-first,
+# then seal the outer bundle. Ad-hoc only; Developer ID needs owner credentials.
+macho=[]
+for p in app.rglob('*'):
+    if not p.is_file() or p.is_symlink():
+        continue
+    try:
+        kind=subprocess.run(['file','-b',str(p)],capture_output=True,text=True).stdout
+    except Exception:
+        continue
+    if 'Mach-O' in kind:
+        macho.append(p)
+for p in sorted(macho,key=lambda p:len(p.parts),reverse=True):
     subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(p)],check=True)
 subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(app)],check=True)
 PY
