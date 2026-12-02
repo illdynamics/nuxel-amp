@@ -25,9 +25,11 @@ def run():
     def until(pred,label,timeout=300):
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
-            while ctx.pending():ctx.iteration(False)
             if pred():return
-            time.sleep(.01)
+            if ctx.pending():
+                ctx.iteration(False)
+            else:
+                time.sleep(.01)
         pos,dur=(app.engine.timing() if app.engine else (0,0))
         raise AssertionError(f'Timeout: {label} status={app.status} pos={pos:.2f} dur={dur:.2f} gst_errors={gst_errors[-3:]}')
     def exercise():
