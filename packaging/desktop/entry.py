@@ -20,15 +20,12 @@ def frozen_gstreamer_env():
     if scanner.exists():
         os.environ['GST_PLUGIN_SCANNER'] = str(scanner)
         os.environ['GST_PLUGIN_SCANNER_1_0'] = str(scanner)
-    # Ship a pre-scanned registry. On macOS it lives under Contents/Resources
-    # (codesign seals Contents/MacOS as code-only, so non-Mach-O data cannot
-    # sit there); on other platforms it sits next to the runtime files.
-    registry = Path(bundle) / 'gst_plugins_cache.bin'
-    if not registry.exists():
-        res = Path(bundle).parent / 'Resources' / 'gst_plugins_cache.bin'
-        if res.exists():
-            registry = res
-    os.environ['GST_REGISTRY'] = str(registry)
+    # GStreamer updates its registry with absolute plugin paths. Never write
+    # to the signed application bundle or to Program Files after installation.
+    from nuxelamp.platforms import data_directory
+    cache = data_directory(Path.home() / '.local' / 'share') / 'cache'
+    cache.mkdir(parents=True, exist_ok=True)
+    os.environ['GST_REGISTRY'] = str(cache / 'gst_plugins_cache.bin')
     os.environ['GST_REGISTRY_UPDATE'] = 'yes'
     # Fixture encoders needed by --codec-test; harmless for normal playback.
     os.environ['PATH'] = str(Path(bundle)) + os.pathsep + os.environ.get('PATH', '')
