@@ -23,8 +23,8 @@ chmod -RN "$app"
 chmod -R a+rX,go-w "$app"
 # Re-seal the bundle after relocation. PyInstaller ad-hoc signs the original
 # code, but the GStreamer scanner and helper tools we just copied are unsigned;
-# re-sign every Mach-O object then the outer bundle. Ad-hoc: not a public
-# release signature; public releases require Developer ID + notarization.
+# re-sign every Mach-O object then the outer bundle. Default CI is ad-hoc;
+# the optional owner-configured main release path uses Developer ID.
 python - "$app" <<'PY'
 import os,subprocess,sys
 from pathlib import Path
@@ -50,7 +50,13 @@ for folder,dirs,files in os.walk(app,followlinks=False):
             is_macho=f.read(4) in magic
         if is_macho and target!=main:leaves.add(target)
 def sign(p):
-    subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(p)],check=True)
+    signed=os.environ.get('AMP_MACOS_SIGNING')=='1'
+    identity=os.environ['AMP_MACOS_APP_IDENTITY'] if signed else '-'
+    args=['codesign','--force','--sign',identity]
+    if signed:
+        args+=['--keychain',os.environ['AMP_MACOS_KEYCHAIN'],'--timestamp','--options','runtime']
+    else:args+=['--timestamp=none']
+    subprocess.run([*args,str(p)],check=True)
 def verify(p):
     subprocess.run(['codesign','--verify','--strict',str(p)],check=True)
 for p in sorted(leaves,key=lambda p:(-len(p.parts),str(p))):
@@ -71,13 +77,51 @@ print(f'Verified {len(leaves)} Mach-O objects and {len(containers)} nested bundl
 PY
 mkdir -p artifacts
 out="$PWD/artifacts"
+notarize() {
+  local archive="$1" target="$2" name="$3" report="$out/macos-$arch-$3-notary.json"
+  # Preserve Apple's response on rejection; never continue with an unnotarized
+  # artifact when the owner requested notarization.
+  if ! xcrun notarytool submit "$archive" --keychain-profile "$AMP_MACOS_NOTARY_PROFILE" \
+      --keychain "$AMP_MACOS_KEYCHAIN" --wait --output-format json > "$report"; then
+    cat "$report" >&2
+    return 1
+  fi
+  if ! python - "$report" <<'PY'
+import json,sys
+from pathlib import Path
+r=json.loads(Path(sys.argv[1]).read_text())
+if r.get('status')!='Accepted':raise SystemExit('Notarization not accepted: '+str(r.get('status')))
+PY
+  then
+    local submission
+    submission=$(python - "$report" <<'PY'
+import json,sys
+print(json.load(open(sys.argv[1])).get('id',''))
+PY
+)
+    if [ -n "$submission" ]; then
+      xcrun notarytool log "$submission" --keychain-profile "$AMP_MACOS_NOTARY_PROFILE" --keychain "$AMP_MACOS_KEYCHAIN" "$out/macos-$arch-$name-notary-log.json" || true
+    fi
+    return 1
+  fi
+  xcrun stapler staple "$target"
+  xcrun stapler validate "$target"
+}
+if [ "${AMP_MACOS_SIGNING:-0}" = 1 ]; then
+  # Notarize and staple the actual application before either installer is made.
+  appzip="$AMP_MACOS_SIGN_DIR/Nuxel-Amp-$arch.zip"
+  ditto -c -k --keepParent "$app" "$appzip"
+  notarize "$appzip" "$app" app
+  rm -f "$appzip"
+  spctl --assess --type execute --verbose=4 "$app" 2>&1 | tee "$out/macos-$arch-app-gatekeeper.txt"
+fi
 python - "$app/Contents/MacOS/Nuxel Amp" "$out/macos-$arch-smoke.txt" <<'PY' || { echo "--- $out/macos-$arch-smoke.txt ---"; cat "$out/macos-$arch-smoke.txt" 2>/dev/null || true; exit 1; }
 import subprocess,sys
 from pathlib import Path
 subprocess.run([sys.argv[1],'--self-test',sys.argv[2]],check=True,timeout=600)
 assert Path(sys.argv[2]).read_text().startswith('PASS:')
 PY
-# Ad-hoc signing only; Developer ID and notarization need owner credentials.
+# Recheck the application seal after the real frozen-runtime smoke test.
 codesign --verify --deep --strict "$app"
 # Record what was actually built: architecture, dependencies, exports, codecs.
 python packaging/macos/report.py "$app" "$out" "$arch"
@@ -106,9 +150,25 @@ apps[0].update(BundleIsRelocatable=False, BundleIsVersionChecked=True,
 p.write_bytes(plistlib.dumps(components))
 PY
 cp "$stage/components.plist" "$out/macos-$arch-pkg-components.plist"
-pkgbuild --root "$stage/pkg" --ownership recommended --component-plist "$stage/components.plist" \
-  --install-location /Applications --identifier org.nuxel.Amp --version "$version" \
-  "$out/nuxel-amp-$version-macos-$arch.pkg"
+build_pkg() {
+  pkgbuild "$@" --root "$stage/pkg" --ownership recommended --component-plist "$stage/components.plist" \
+    --install-location /Applications --identifier org.nuxel.Amp --version "$version" \
+    "$out/nuxel-amp-$version-macos-$arch.pkg"
+}
+if [ "${AMP_MACOS_SIGNING:-0}" = 1 ]; then
+  build_pkg --sign "$AMP_MACOS_INSTALLER_IDENTITY" --keychain "$AMP_MACOS_KEYCHAIN"
+  dmg="$out/nuxel-amp-$version-macos-$arch.dmg"
+  pkg="$out/nuxel-amp-$version-macos-$arch.pkg"
+  codesign --force --sign "$AMP_MACOS_APP_IDENTITY" --keychain "$AMP_MACOS_KEYCHAIN" --timestamp "$dmg"
+  notarize "$dmg" "$dmg" dmg
+  notarize "$pkg" "$pkg" pkg
+  pkgutil --check-signature "$pkg" | tee "$out/macos-$arch-pkg-signature.txt"
+  spctl --assess --type install --verbose=4 "$pkg" 2>&1 | tee "$out/macos-$arch-pkg-gatekeeper.txt"
+  printf '%s\n' 'Developer ID signed; app, DMG and PKG notarized and stapled; Gatekeeper assessments passed.' > "$out/macos-$arch-signing-status.txt"
+else
+  build_pkg
+  printf '%s\n' 'AD-HOC developer preview: no Apple Developer ID or notarization; owner credentials required.' > "$out/macos-$arch-signing-status.txt"
+fi
 # Prove the packaged payload contains the real application before install.
 pkgutil --payload-files "$out/nuxel-amp-$version-macos-$arch.pkg" > "$out/macos-$arch-pkg-payload.txt"
 grep -Fq 'Nuxel Amp.app/Contents/MacOS/Nuxel Amp' "$out/macos-$arch-pkg-payload.txt"

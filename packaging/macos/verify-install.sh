@@ -26,6 +26,10 @@ probe(){
   rm -f "$report"
   test -x "$target/Contents/MacOS/Nuxel Amp" || { echo "Missing installed executable: $target"; exit 1; }
   codesign --verify --deep --strict "$target"
+  if [ "${AMP_MACOS_SIGNING:-0}" = 1 ]; then
+    xcrun stapler validate "$target"
+    spctl --assess --type execute --verbose=4 "$target" 2>&1 | tee "$out/$name-gatekeeper.txt"
+  fi
   python - "$target/Contents/MacOS/Nuxel Amp" "$report" <<'PY' || { echo "--- $report ---"; cat "$report" 2>/dev/null || true; exit 1; }
 import os,subprocess,sys
 from pathlib import Path

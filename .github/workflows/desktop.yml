@@ -141,12 +141,23 @@ jobs:
         shell: bash -el {0}
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
+          AMP_MACOS_SIGNING: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && '1' || '0' }}
+          AMP_MACOS_APP_P12: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APP_P12 || '' }}
+          AMP_MACOS_APP_P12_PASSWORD: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APP_P12_PASSWORD || '' }}
+          AMP_MACOS_INSTALLER_P12: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_INSTALLER_P12 || '' }}
+          AMP_MACOS_INSTALLER_P12_PASSWORD: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_INSTALLER_P12_PASSWORD || '' }}
+          AMP_MACOS_APP_IDENTITY: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APP_IDENTITY || '' }}
+          AMP_MACOS_INSTALLER_IDENTITY: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_INSTALLER_IDENTITY || '' }}
+          AMP_MACOS_APPLE_ID: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APPLE_ID || '' }}
+          AMP_MACOS_TEAM_ID: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_TEAM_ID || '' }}
+          AMP_MACOS_NOTARY_PASSWORD: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_NOTARY_PASSWORD || '' }}
         run: |
           set -euo pipefail
           test "$(python -c 'import platform; print(platform.machine())')" = "$EXPECTED_ARCH"
           conda list --explicit > macos-deps.txt
           sudo -n true # Fail clearly if native installer testing cannot run.
-          bash -n packaging/macos/build.sh packaging/macos/verify-install.sh
+          bash -n packaging/macos/build.sh packaging/macos/verify-install.sh packaging/macos/prepare-signing.sh
+          if [ "$AMP_MACOS_SIGNING" = 1 ]; then . packaging/macos/prepare-signing.sh; fi
           python -m py_compile packaging/desktop/pyi_gstreamer.py
           mkdir -p artifacts
           cp macos-deps.txt artifacts/
