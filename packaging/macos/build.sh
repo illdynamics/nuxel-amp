@@ -49,6 +49,14 @@ for p in app.rglob('*'):
     if 'Mach-O' in kind or target.name in {'ffmpeg','flac','gst-launch-1.0','gst-inspect-1.0','gst-plugin-scanner'}:
         seen.add(target)
         macho.append(target)
+# Ensure the fixture tools are sealed even if file(1) misclassifies them on
+# this host (ffmpeg has been observed unreported on Intel runners).
+for tool in ('ffmpeg','flac','gst-launch-1.0','gst-inspect-1.0','gst-plugin-scanner'):
+    tool_path = app/'Contents'/'Frameworks'/tool
+    if tool_path.is_symlink():
+        tool_path = tool_path.resolve()
+    if tool_path.is_file() and tool_path.is_relative_to(app_resolved):
+        subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(tool_path)],check=True)
 # Sign deepest-first, but ensure the Frameworks sub-tree (which contains the
 # copied GStreamer fixture tools such as ffmpeg) is sealed before the main
 # executable. Otherwise signing the main executable can fail on an unsigned
