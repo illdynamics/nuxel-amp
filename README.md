@@ -35,7 +35,7 @@ was registered, the existing registration remains usable.
 - Both classic and Studio modes now use a bounded real PCM FFT and a 20 Hz UI timer independent of GStreamer spectrum message boxing. All 14 presets remain.
 - macOS PKG permissions and GStreamer dylib relocation fixes; native CI must verify them.
 - Windows Authenticode signing is optional through an owner-provisioned trusted certificate; unsigned preview builds may be blocked by Smart App Control.
-- Previous v0.2.7 Fedora/Windows CI passed, both macOS PKG jobs failed permission verification. v0.2.8 results pending.
+- Previous v0.2.7 Fedora/Windows CI passed, both macOS PKG jobs failed permission verification. v0.2.8 Fedora CI passed on 4dd49ee; Windows and both macOS jobs failed packaging. Follow-up fixes restore the PowerShell signing block, handle the optional network-only curl plugin on macOS, and verify nested Mach-O signatures before signing the outer app. Fresh native CI is required.
 
 ## v0.2.7 — Native desktop integration and release CI
 

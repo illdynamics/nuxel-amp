@@ -104,3 +104,7 @@ Run 46971546599 passed Windows and Fedora, failed Intel PKG destination verifica
 Drop local music files on the playlist to append and play. F11 toggles fullscreen, Ctrl+F11 opens Studio, Escape exits. Native tests must observe live PCM FFT and Studio state, not synthetic draw inputs.
 
 Windows unsigned bundles may fail Smart App Control. For an owner-provisioned trusted code signing certificate in the build runner's CurrentUser/My certificate store, set AMP_SIGN_THUMBPRINT to its 40-hex thumbprint (GitHub repository variable on main). A thumbprint alone does not provision a private key. The build signs and verifies untrusted DLL/PYD/EXE files, the Inno installer and uninstaller, and MSI, then emits a binary hash/signature manifest. The default hosted runner has no such certificate and emits an unsigned-preview notice. Use a properly authorized signing runner or signing service and validate actual Windows application control; do not disable security controls.
+
+### v0.2.8 packaging retry
+
+Windows runs a parser gate before provisioning build dependencies. macOS signs every Mach-O leaf and nested bundle before sealing the outer application and verifies dylib aliases; the optional curl network-transfer plugin may be omitted when its ABI dependency is absent (local files remain supported). Required local playback and installed-bundle probes are unchanged. Latest fixes require native verification.

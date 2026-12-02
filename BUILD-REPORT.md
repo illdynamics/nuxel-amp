@@ -43,3 +43,7 @@ Branch `fix/v0.2.7-native-ci`, baseline `5cb10d5`: Fedora run 46968490288 passed
 ## Unified run 46971546599 follow-up
 
 Commit 5743714: Fedora and Windows passed, Intel macOS failed after DMG verification when PKG Installer returned success but `/Applications/Nuxel Amp.app` was absent. ARM64 job was cancelled. The probable cause is default PKG bundle relocation to a registered build/DMG copy. Set explicit non-relocatable component metadata, verify payload/receipt and installed executable, isolate system installer environment, and include installer evidence in the draft. These changes are not yet native-verified. No local builds, tag movement, public release, or test bypass performed.
+
+## v0.2.8 packaging follow-up
+
+Runs 46980810602 and 46980821388 at 4dd49ee: Fedora passed; Windows failed PowerShell parsing because a replacement inserted a duplicate script into the regex; ARM64 failed resolving @rpath/libcurl.4.dylib; Intel failed sealing the app with unsigned libavdevice.63.dylib. Repaired script, added parser gate, limited omission to optional curl network plugin when ABI alias missing, improved exact install-ID dependency lookup and explicit nested Mach-O signature verification. Native retest pending. No local builds, test bypasses, signing credentials or release tag movement.

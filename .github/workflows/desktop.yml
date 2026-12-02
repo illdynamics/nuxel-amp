@@ -48,6 +48,15 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Validate PowerShell packaging syntax
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem packaging/windows/*.ps1) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { $errors | Format-List; throw "PowerShell parse failed: $file" }
+          }
       - uses: conda-incubator/setup-miniconda@v3
         with:
           miniforge-version: latest
@@ -118,6 +127,8 @@ jobs:
           test "$(python -c 'import platform; print(platform.machine())')" = "$EXPECTED_ARCH"
           conda list --explicit > macos-deps.txt
           sudo -n true # Fail clearly if native installer testing cannot run.
+          bash -n packaging/macos/build.sh packaging/macos/verify-install.sh
+          python -m py_compile packaging/desktop/pyi_gstreamer.py
           bash packaging/macos/build.sh
           bash packaging/macos/verify-install.sh
           cp macos-deps.txt artifacts/

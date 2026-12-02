@@ -6,6 +6,7 @@
 - Normalize macOS app and PKG payload permissions, resolve copied GStreamer dylib dependencies.
 - Unified CI and immutable v0.2.8 draft release gate; native builds pending.
 - Add optional Windows signing and binary trust evidence. Trusted signing requires owner credentials.
+- Repair corrupted PowerShell signing block and preflight its parser; fix macOS versioned dylib resolution, optional curl plugin handling and nested code-signing order.
 
 
 ## 0.2.7 — 2026-12-02

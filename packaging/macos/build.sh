@@ -26,48 +26,48 @@ chmod -R a+rX,go-w "$app"
 # re-sign every Mach-O object then the outer bundle. Ad-hoc: not a public
 # release signature; public releases require Developer ID + notarization.
 python - "$app" <<'PY'
-import subprocess,sys
+import os,subprocess,sys
 from pathlib import Path
-app=Path(sys.argv[1])
-# Sign every Mach-O object (dylibs, .so bundles, GStreamer scanner and bare
-# helper executables such as ffmpeg/flac/gst-inspect/gst-launch) deepest-first,
-# then seal the outer bundle. Ad-hoc only; Developer ID needs owner credentials.
-macho=[]
-seen=set()
-app_resolved=app.resolve()
-for p in app.rglob('*'):
-    if not p.is_file():
-        continue
-    target=p.resolve()
-    # Never sign files that resolve outside the bundle.
-    if not target.is_relative_to(app_resolved):
-        continue
-    if target in seen:
-        continue
-    try:
-        kind=subprocess.run(['file','-b',str(target)],capture_output=True,text=True).stdout
-    except Exception:
-        kind=''
-    # Conda's ffmpeg/flac/gst-launch/gst-inspect may be symlinks or be reported
-    # inconsistently by file(1), so include the fixture tool names explicitly.
-    if 'Mach-O' in kind or target.name in {'ffmpeg','flac','gst-launch-1.0','gst-inspect-1.0','gst-plugin-scanner'}:
-        seen.add(target)
-        macho.append(target)
-# Ensure the fixture tools are sealed even if file(1) misclassifies them on
-# this host (ffmpeg has been observed unreported on Intel runners).
-for tool in ('ffmpeg','flac','gst-launch-1.0','gst-inspect-1.0','gst-plugin-scanner'):
-    tool_path = app/'Contents'/'Frameworks'/tool
-    if tool_path.is_symlink():
-        tool_path = tool_path.resolve()
-    if tool_path.is_file() and tool_path.is_relative_to(app_resolved):
-        subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(tool_path)],check=True)
-# Sign deepest-first, but ensure the Frameworks sub-tree (which contains the
-# copied GStreamer fixture tools such as ffmpeg) is sealed before the main
-# executable. Otherwise signing the main executable can fail on an unsigned
-# nested Mach-O inside Frameworks.
-for p in sorted(macho,key=lambda p:(-len(p.parts), 0 if 'Contents/Frameworks' in p.parts else 1)):
+app=Path(sys.argv[1]).resolve()
+main=(app/'Contents/MacOS/Nuxel Amp').resolve()
+# Inspect Mach-O magic directly, not the human-readable file(1) result.
+# Walk every real file, including the versioned targets of dylib aliases.
+magic={bytes.fromhex(v) for v in ('feedface','cefaedfe','feedfacf','cffaedfe','cafebabe','bebafeca','cafebabf','bfbafeca')}
+leaves=set()
+containers=set()
+for folder,dirs,files in os.walk(app,followlinks=False):
+    for name in dirs:
+        p=Path(folder)/name
+        if not p.is_symlink() and p.suffix in ('.framework','.app','.xpc','.appex'):
+            containers.add(p)
+    for name in files:
+        p=Path(folder)/name
+        if not p.is_file():continue
+        target=p.resolve()
+        if not target.is_relative_to(app):
+            raise RuntimeError(f'File escapes application bundle: {p}')
+        with target.open('rb') as f:
+            is_macho=f.read(4) in magic
+        if is_macho and target!=main:leaves.add(target)
+def sign(p):
     subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(p)],check=True)
-subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(app)],check=True)
+def verify(p):
+    subprocess.run(['codesign','--verify','--strict',str(p)],check=True)
+for p in sorted(leaves,key=lambda p:(-len(p.parts),str(p))):
+    sign(p)
+    verify(p)
+for p in sorted(containers,key=lambda p:(-len(p.parts),str(p))):
+    sign(p)
+    verify(p)
+# Explicitly verify the aliases too, before sealing the application.
+for p in sorted((app/'Contents/Frameworks').rglob('*.dylib')):
+    if p.is_file():verify(p)
+# codesign on the main executable implicitly signs the outer application;
+# do that only once, after all nested Mach-O files have been sealed.
+sign(app)
+subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
+print(f'Verified {len(leaves)} Mach-O objects and {len(containers)} nested bundles')
+
 PY
 mkdir -p artifacts
 out="$PWD/artifacts"

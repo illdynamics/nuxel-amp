@@ -84,6 +84,19 @@ def stage(app, prefix, stage_dir=None):
                 shutil.copy2(f, gst / f.name)
                 copied.append(f.name)
                 seen.add(f.name)
+    # libgstcurl implements network transfers, not local audio playback.
+    # It is outside our supported local-file feature set; do not ship it on
+    # macOS when the build's libcurl ABI alias is absent.
+    omitted=[]
+    if sys.platform == 'darwin' and not stage_dir and not (prefix/'lib'/'libcurl.4.dylib').is_file():
+        for name in ('libgstcurl.dylib',):
+            plugin=gst/name
+            if plugin.exists():
+                plugin.unlink();copied.remove(name);omitted.append(name)
+            # PyInstaller has a second plugin directory; exclude the same
+            # optional plugin there so there is no broken signed-bundle copy.
+            other=root/'gst_plugins'/name
+            if other.is_file():other.unlink()
     # Core GStreamer libs next to the bootloader so @rpath resolves.
     core = sorted((prefix / 'lib').glob('libgst*.dylib')) + sorted((prefix / 'lib').glob('libgst*.so*'))
     for f in core:
@@ -122,7 +135,7 @@ def stage(app, prefix, stage_dir=None):
     version = _version(prefix)
     manifest = {'gstreamer_version': version,
                 'plugin_dir': str(gst.relative_to(root)), 'plugins': copied,
-                'scanner': scanner, 'fixture_tools': tools,
+                'scanner': scanner, 'fixture_tools': tools, 'omitted_optional_plugins': omitted,
                 'missing_plugin_families': missing,
                 'built': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     manifest['registry'] = build_registry(root, data, prefix, bin_dir)
@@ -154,8 +167,23 @@ def relocate_macos(root,prefix,files):
             dest=root/name
             src=Path(dep) if dep.startswith('/') and Path(dep).is_relative_to(prefix) else lib/name
             if not dest.exists():
+                if not src.is_file():
+                    # Conda packages may provide only the fully versioned
+                    # dylib, or use a package-specific subdirectory. Accept
+                    # only an exact basename or the same major ABI install ID.
+                    candidates=sorted(lib.rglob(name))
+                    if name.endswith('.dylib'):
+                        candidates+=sorted(lib.glob(name[:-6]+'.*.dylib'))
+                    for candidate in candidates:
+                        if not candidate.is_file():continue
+                        candidate=candidate.resolve()
+                        if not candidate.is_relative_to(prefix):continue
+                        ids=subprocess.run(['otool','-D',str(candidate)],capture_output=True,text=True,check=True)
+                        if any(Path(x.strip()).name==name for x in ids.stdout.splitlines()[1:]):
+                            src=candidate;break
                 if not src.is_file():raise RuntimeError(f'Unresolved Mach-O dependency {dep} in {f}')
-                shutil.copy2(src,dest)
+                if dest.is_symlink():dest.unlink()
+                shutil.copy2(src.resolve(),dest)
                 dest.chmod(dest.stat().st_mode | 0o200)
             target=dest.resolve()
             if target==f:continue
@@ -163,6 +191,7 @@ def relocate_macos(root,prefix,files):
             relative=os.path.relpath(target,f.parent)
             new='@loader_path/'+relative
             if dep!=new:
+                f.chmod(f.stat().st_mode | 0o200)
                 subprocess.run(['install_name_tool','-change',dep,new,str(f)],check=True)
             pending.append(target)
 

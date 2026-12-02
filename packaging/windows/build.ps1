@@ -15,29 +15,11 @@ $Bundle = (Resolve-Path 'dist/Nuxel Amp').Path
 if (-not $env:CONDA_PREFIX) { throw 'CONDA_PREFIX is not set; run inside the activated conda environment' }
 Run-Checked python @('packaging/desktop/pyi_gstreamer.py', $Bundle, $env:CONDA_PREFIX)
 $Out = (New-Item -ItemType Directory -Force artifacts).FullName
-# Record trust and architecture before installer packaging. A trusted code
-# signing certificate must be provisioned by the owner; never fake a signature.
+# Record trust and architecture before installer packaging.
 $Signer = $null
 $Thumb = $env:AMP_SIGN_THUMBPRINT
 if ($Thumb) {
-    if ($Thumb -notmatch '^[A-Fa-f0-9]{40}
-Remove-Item $Report -ErrorAction SilentlyContinue
-$Proc = Start-Process -FilePath (Join-Path $Bundle 'Nuxel Amp.exe') -ArgumentList @('--self-test', ('"'+$Report+'"')) -PassThru
-if (-not $Proc.WaitForExit(600000)) { $Proc.Kill(); if (Test-Path $Report) { Get-Content $Report }; throw 'Desktop smoke timed out' }
-if ($Proc.ExitCode -ne 0 -or -not (Test-Path $Report) -or -not ((Get-Content $Report -Raw).StartsWith('PASS:'))) { if (Test-Path $Report) { Get-Content $Report }; throw 'Frozen desktop smoke failed' }
-$InnoArgs = @("/DVersion=$Version", "/DBundleDir=$Bundle", "/DOutDir=$Out")
-if ($Signer) {
-    # Inno's $q and $f tokens quote the tool and supply each temporary signed file.
-    $InnoArgs += '/DSignedBuild'
-    $InnoArgs += ('/SAmpSign=$q' + $Signer + '$q sign /sha1 ' + $Thumb + ' /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f')
-}
-$InnoArgs += 'packaging/windows/nuxel-amp.iss'
-Run-Checked $Iscc $InnoArgs
-Sign-AmpFile (Join-Path $Out "nuxel-amp-$Version-windows-x64-setup.exe")
-Run-Checked $Wix @('build','-arch','x64', '-d', "Version=$Version", '-d', "BundleDir=$Bundle", '-o', (Join-Path $Out "nuxel-amp-$Version-windows-x64.msi"), 'packaging/windows/nuxel-amp.wxs')
-Sign-AmpFile (Join-Path $Out "nuxel-amp-$Version-windows-x64.msi")
-Get-ChildItem $Out -File | Where-Object Extension -in '.exe','.msi' | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(),$_.Name } | Set-Content (Join-Path $Out 'SHA256SUMS-windows.txt') -Encoding ascii
-) { throw 'Invalid signing certificate thumbprint' }
+    if ($Thumb -notmatch '\A[A-Fa-f0-9]{40}\z') { throw 'Invalid signing certificate thumbprint' }
     $Signer = (Get-Command signtool.exe -ErrorAction Stop).Source
     if (-not (Test-Path "Cert:\CurrentUser\My\$Thumb")) { throw 'Signing certificate missing from runner certificate store' }
 }
@@ -59,6 +41,14 @@ Remove-Item $Report -ErrorAction SilentlyContinue
 $Proc = Start-Process -FilePath (Join-Path $Bundle 'Nuxel Amp.exe') -ArgumentList @('--self-test', ('"'+$Report+'"')) -PassThru
 if (-not $Proc.WaitForExit(600000)) { $Proc.Kill(); if (Test-Path $Report) { Get-Content $Report }; throw 'Desktop smoke timed out' }
 if ($Proc.ExitCode -ne 0 -or -not (Test-Path $Report) -or -not ((Get-Content $Report -Raw).StartsWith('PASS:'))) { if (Test-Path $Report) { Get-Content $Report }; throw 'Frozen desktop smoke failed' }
-Run-Checked $Iscc @("/DVersion=$Version", "/DBundleDir=$Bundle", "/DOutDir=$Out", 'packaging/windows/nuxel-amp.iss')
+$InnoArgs = @("/DVersion=$Version", "/DBundleDir=$Bundle", "/DOutDir=$Out")
+if ($Signer) {
+    $InnoArgs += '/DSignedBuild'
+    $InnoArgs += ('/SAmpSign=$q' + $Signer + '$q sign /sha1 ' + $Thumb + ' /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f')
+}
+$InnoArgs += 'packaging/windows/nuxel-amp.iss'
+Run-Checked $Iscc $InnoArgs
+Sign-AmpFile (Join-Path $Out "nuxel-amp-$Version-windows-x64-setup.exe")
 Run-Checked $Wix @('build','-arch','x64', '-d', "Version=$Version", '-d', "BundleDir=$Bundle", '-o', (Join-Path $Out "nuxel-amp-$Version-windows-x64.msi"), 'packaging/windows/nuxel-amp.wxs')
+Sign-AmpFile (Join-Path $Out "nuxel-amp-$Version-windows-x64.msi")
 Get-ChildItem $Out -File | Where-Object Extension -in '.exe','.msi' | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(),$_.Name } | Set-Content (Join-Path $Out 'SHA256SUMS-windows.txt') -Encoding ascii
