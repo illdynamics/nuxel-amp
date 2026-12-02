@@ -1,6 +1,6 @@
 """Fail closed if any installer is missing, empty, duplicated or mismatched."""
 import hashlib,json,re,sys,zipfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 root,out,tag=Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from nuxelamp import __version__ as version
@@ -30,7 +30,7 @@ if trust.get('Version')!=version or set(trust.get('VerifiedInstalls',[]))!={'exe
     raise SystemExit('Missing verified Windows installations')
 if not isinstance(inventory,list) or not inventory or trust.get('BinaryCount')!=len(inventory):
     raise SystemExit('Incomplete Windows PE signature inventory')
-if not any(i['File'].replace('\\\\','/').lower().endswith('/harfbuzz.dll') for i in inventory):
+if not any(PureWindowsPath(i['File']).name.lower()=='harfbuzz.dll' for i in inventory):
     raise SystemExit('Missing HarfBuzz signature evidence')
 if any(i.get('Signature')!='Valid' or i.get('Timestamped') is not True for i in inventory):
     raise SystemExit('Unsigned, invalid or untimestamped Windows payload binary')

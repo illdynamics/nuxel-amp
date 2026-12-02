@@ -49,7 +49,15 @@ function Sign-AmpFile([string]$Path) {
 # Inspect every PE payload, not just the main EXE or filename suffix.
 function Test-PE([string]$Path) {
     $stream = [System.IO.File]::OpenRead($Path)
-    try { return ($stream.ReadByte() -eq 77 -and $stream.ReadByte() -eq 90) }
+    try {
+        if ($stream.Length -lt 64 -or $stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90) { return $false }
+        $reader = [System.IO.BinaryReader]::new($stream)
+        $stream.Position = 60
+        $offset = $reader.ReadUInt32()
+        if ($offset -lt 64 -or $offset -gt ($stream.Length - 4)) { return $false }
+        $stream.Position = $offset
+        return ($reader.ReadUInt32() -eq 0x4550)
+    }
     finally { $stream.Dispose() }
 }
 $Binaries = @(Get-ChildItem $Bundle -Recurse -File | Where-Object { Test-PE $_.FullName })
