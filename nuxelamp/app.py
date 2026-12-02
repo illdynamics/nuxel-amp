@@ -10,6 +10,8 @@ from .mpris import Mpris
 from .interruption import Interruption
 from .callwatch import CallWatch
 from .widgets import Clock
+from .visuals import VisualState, MODES, draw as draw_visual
+from .session import SessionLock
 from .metadata import discover
 ASSETS=Path(os.environ.get("NUXEL_AMP_ASSETS",str(Path(__file__).resolve().parents[1]/"assets")))
 HOME=Path(GLib.get_user_data_dir())/"nuxel-amp"
@@ -39,7 +41,10 @@ class Amp(Gtk.Application):
         super().__init__(application_id="org.nuxel.Amp",flags=Gio.ApplicationFlags.HANDLES_OPEN)
         self.q=Queue(); self.win=None; self.engine=None; self.mpris=None; self.timer=0
         self.status="Stopped"; self.title="No track loaded"; self.artist=""; self.album=""; self.duration=0; self.generation=0
-        self.volume=.8; self.sync=False; self.bars=[-60]*24; self.scan_busy=False
+        self.volume=.8; self.sync=False; self.scan_busy=False
+        self.visual_state=VisualState(); self.visual_mode=MODES[0]; self.session_lock=None
+        self.session_locked=False; self.visual_active=False; self.playback_hold=False; self.suspend_cookie=0; self.suspend_attempted=False
+        self.keep_awake=True; self.vis_expanded=False; self.loaded=False
         self.scan_stop=threading.Event()
         self.callwatch=None; self.interruption=Interruption(); self.wants_play=False; self.mobile=None
     def do_startup(self):
@@ -49,6 +54,9 @@ class Amp(Gtk.Application):
         except (OSError,ValueError): self.cfg={}
         if not isinstance(self.cfg,dict): self.cfg={}
         self.interruption.auto_resume=bool(self.cfg.get("resume_after_call",False))
+        self.visual_mode=self.cfg.get("visual_mode",MODES[0])
+        if self.visual_mode not in MODES:self.visual_mode=MODES[0]
+        self.keep_awake=bool(self.cfg.get("keep_awake_playing",True))
         for u in (self.cfg.get("queue",[]) if isinstance(self.cfg.get("queue",[]),list) else [])[:QUEUE_LIMIT]:
             try:
                 if local_path(u).is_file(): self.q.items.append(uri(u))
@@ -60,7 +68,7 @@ class Amp(Gtk.Application):
         except (ValueError,TypeError):self.volume=.8
         provider=Gtk.CssProvider(); provider.load_from_path(str(ASSETS/"classic.css"))
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(),provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        for name,fn,keys in [("toggle",self.toggle,["space"]),("open",lambda:self.chooser("files"),["<Control>o"]),("quit",self.quit,["<Control>q"]),("eq",self.toggle_eq,["<Control>e"]),("next",self.next,["<Control>Right"]),("previous",self.previous,["<Control>Left"])]:
+        for name,fn,keys in [("toggle",self.toggle,["space"]),("open",lambda:self.chooser("files"),["<Control>o"]),("quit",self.quit,["<Control>q"]),("eq",self.toggle_eq,["<Control>e"]),("visual",self.toggle_visual,["<Control>v"]),("next",self.next,["<Control>Right"]),("previous",self.previous,["<Control>Left"])]:
             action=Gio.SimpleAction.new(name,None); action.connect("activate",lambda a,p,f=fn:f()); self.add_action(action); self.set_accels_for_action("app."+name,keys)
     def do_activate(self):
         if not self.win:
@@ -68,6 +76,7 @@ class Amp(Gtk.Application):
             try:
                 self.engine=Engine(self.event); self.engine.volume(self.volume); self.update_eq(); self.engine.balance(self.balance.get_value())
                 self.mpris=Mpris(self)
+                self.session_lock=SessionLock(self.on_session_lock)
                 if isinstance(self.cfg.get("call_source"),dict):
                     try:self.callwatch=CallWatch(self.cfg["call_source"],self.call_state)
                     except Exception as e:self.notice("Call integration unavailable: "+str(e))
@@ -77,6 +86,9 @@ class Amp(Gtk.Application):
         self.activate(); self.add_paths([f.get_uri() for f in files],True)
     def do_shutdown(self):
         self.scan_stop.set()
+        if self.session_lock:self.session_lock.close()
+        self.release_suspend()
+        if self.playback_hold:self.release(); self.playback_hold=False
         if self.timer: GLib.source_remove(self.timer)
         if self.callwatch: self.callwatch.close()
         if self.mpris: self.mpris.close()
@@ -98,6 +110,7 @@ class Amp(Gtk.Application):
         self.win.set_size_request(320,400); self.win.add_css_class("amp")
         self.win.connect("close-request",self.close_window); self.win.connect("notify::visible",lambda *_:self.visibility())
         self.win.connect("notify::is-active",lambda *_:self.visibility())
+        self.win.connect("map",lambda *_:self.visibility()); self.win.connect("unmap",lambda *_:self.visibility())
         root=box(True,6); root.set_margin_top(5); root.set_margin_start(5); root.set_margin_end(5); root.set_margin_bottom(28); self.win.set_child(root)
         self.root=root
         # Keep the player body without a redundant title/close strip.
@@ -105,6 +118,8 @@ class Amp(Gtk.Application):
         display=box(True,4); display.add_css_class("display"); p.append(display)
         top=box(); self.clock=Clock(); top.append(self.clock)
         self.spectrum=Gtk.DrawingArea(); self.spectrum.set_content_width(90); self.spectrum.set_content_height(43); self.spectrum.set_hexpand(True); self.spectrum.set_draw_func(self.draw); self.spectrum.connect("resize",lambda *_:GLib.idle_add(self.adapt)); top.append(self.spectrum); display.append(top)
+        tap=Gtk.GestureClick.new(); tap.connect("released",lambda *_:self.cycle_visual()); self.spectrum.add_controller(tap)
+        self.spectrum.set_tooltip_text("Tap to cycle visualizer modes")
         self.song=text(self.title,"song"); self.song.set_ellipsize(Pango.EllipsizeMode.END); self.song.set_xalign(0); display.append(self.song)
         self.info=text("LOCAL AUDIO  •  READY","muted"); self.info.set_xalign(0); display.append(self.info)
         self.seekbar=scale(0,1,.1,0); self.seekbar.set_tooltip_text("Seek"); self.seekbar.connect("change-value",self.user_seek); p.append(self.seekbar)
@@ -117,9 +132,15 @@ class Amp(Gtk.Application):
         self.rep=button("REPEAT",self.cycle_repeat); opts.append(self.rep); self.set_repeat(self.q.repeat)
         opts.append(button("EQ",self.toggle_eq,"Toggle equalizer"))
         opts.append(button("MENU",self.options,"Options")); p.append(opts)
+        opts.append(button("VIS",self.toggle_visual,"Large visualizer (Ctrl+V)"))
         self.tabs=box(); self.tabs.append(button("PLAYLIST",lambda:self.switch_pane("playlist"))); self.tabs.append(button("EQUALIZER",lambda:self.switch_pane("eq"))); self.tabs.append(button("LIBRARY",self.library)); root.append(self.tabs)
         lower=Gtk.ScrolledWindow(vexpand=True); lower.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
         self.panels=box(True,6); lower.set_child(self.panels); root.append(lower)
+        self.vispanel,h=self.panel("Visualizations"); self.panels.append(self.vispanel)
+        h.append(button("×",self.toggle_visual,"Close visualizations"))
+        self.vis_modes=Gtk.DropDown.new_from_strings(list(MODES)); self.vis_modes.set_selected(MODES.index(self.visual_mode)); self.vis_modes.connect("notify::selected",self.visual_selected); self.vispanel.append(self.vis_modes)
+        self.bigvisual=Gtk.DrawingArea(); self.bigvisual.set_content_height(180); self.bigvisual.set_hexpand(True); self.bigvisual.set_draw_func(self.draw); self.vispanel.append(self.bigvisual)
+        self.vispanel.set_visible(False)
         self.eqpanel,h=self.panel("Equalizer"); self.panels.append(self.eqpanel)
         h.append(button("×",self.toggle_eq,"Hide equalizer"))
         opts=box(); self.eq_on=Gtk.ToggleButton(label="ON"); self.eq_on.set_active(bool(self.cfg.get("eq_on",True))); self.eq_on.connect("toggled",lambda *_:self.update_eq()); opts.append(self.eq_on)
@@ -160,15 +181,32 @@ class Amp(Gtk.Application):
         self.tabs.set_visible(mobile)
         if mobile:self.win.add_css_class("touch")
         else:self.win.remove_css_class("touch")
-        self.switch_pane(getattr(self,"pane","playlist"))
+        if not self.vis_expanded:self.switch_pane(getattr(self,"pane","playlist"))
         return False
     def switch_pane(self,name):
         self.pane=name
+        if self.vis_expanded:self.vis_expanded=False; self.vispanel.set_visible(False)
         if self.mobile is False:
             self.eqpanel.set_visible(True);self.playlistpanel.set_visible(True)
         else:
             self.eqpanel.set_visible(name=="eq");self.playlistpanel.set_visible(name=="playlist")
+    def visual_selected(self,w,*_):
+        i=w.get_selected()
+        if i<len(MODES):self.set_visual(MODES[i])
+    def set_visual(self,mode):
+        if mode not in MODES:return
+        self.visual_mode=mode; self.visual_state.reset()
+        if self.vis_modes.get_selected()!=MODES.index(mode):self.vis_modes.set_selected(MODES.index(mode))
+        self.spectrum.queue_draw(); self.bigvisual.queue_draw(); self.visibility(); self.save()
+    def cycle_visual(self):self.set_visual(MODES[(MODES.index(self.visual_mode)+1)%len(MODES)])
+    def toggle_visual(self):
+        if self.vis_expanded:self.switch_pane(self.pane)
+        else:
+            self.vis_expanded=True; self.vispanel.set_visible(True)
+            self.eqpanel.set_visible(False); self.playlistpanel.set_visible(False)
+        self.visibility()
     def toggle_eq(self):
+        if self.vis_expanded:self.switch_pane("eq");return
         if self.mobile:self.switch_pane("playlist" if self.pane=="eq" else "eq")
         else:self.eqpanel.set_visible(not self.eqpanel.get_visible())
     def options(self):
@@ -179,6 +217,12 @@ class Amp(Gtk.Application):
         def changed(c):
             self.interruption.auto_resume=c.get_active();self.cfg["resume_after_call"]=c.get_active();self.save()
         check.connect("toggled",changed);b.append(check)
+        awake=Gtk.CheckButton(label="Prevent suspend while playing (screen may lock/off)"); awake.set_active(self.keep_awake)
+        def awake_changed(c):
+            self.keep_awake=c.get_active();self.update_background();self.save()
+        awake.connect("toggled",awake_changed);b.append(awake)
+        b.append(button("Visualizations (Ctrl+V)",lambda:(w.close(),self.toggle_visual())))
+        b.append(button("Hide player (keep music playing)",lambda:(w.close(),self.close_window(self.win))))
         status=text("Call provider: "+("configured (device test required)" if self.callwatch else "not configured"));status.set_wrap(True);b.append(status)
         plugins=["playbin3","equalizer-nbands","spectrum","audiopanorama","mpegaudioparse","flacdec","vorbisdec","opusdec","wavparse"]
         diagnostic=text("\n".join(n+": "+("available" if Gst.ElementFactory.find(n) else "missing") for n in plugins));diagnostic.set_xalign(0);b.append(diagnostic)
@@ -191,27 +235,45 @@ class Amp(Gtk.Application):
         if action=="pause":
             self.wants_play=False
             if self.engine:self.engine.pause()
-            self.notice("Music paused for phone call")
+            self.update_background(); self.changed(); self.notice("Music paused for phone call")
         elif action=="resume" and self.engine and self.q.current:
-            self.wants_play=True;self.engine.play();self.notice("Music resumed after call")
+            self.wants_play=True;self.engine.play();self.update_background();self.notice("Music resumed after call")
         elif active is None:self.notice("Call state unavailable; automatic resumption cancelled")
+        self.changed()
     def close_window(self,w):
-        if self.status!="Stopped": self.win.hide()
+        if self.loaded: self.win.hide()
         else: self.quit()
         return True
+    def on_session_lock(self,locked):
+        self.session_locked=locked;self.visibility()
+    def release_suspend(self):
+        if self.suspend_cookie:
+            self.uninhibit(self.suspend_cookie);self.suspend_cookie=0
+        self.suspend_attempted=False
+    def update_background(self):
+        keep=self.loaded
+        if keep and not self.playback_hold:self.hold();self.playback_hold=True
+        elif not keep and self.playback_hold:self.release();self.playback_hold=False
+        playing=self.loaded and self.wants_play
+        if playing and self.keep_awake:
+            if not self.suspend_attempted:
+                self.suspend_attempted=True
+                try:self.suspend_cookie=self.inhibit(self.win,Gtk.ApplicationInhibitFlags.SUSPEND,"Nuxel Amp audio playback")
+                except Exception:self.suspend_cookie=0
+                if not self.suspend_cookie:self.notice("Suspend inhibitor unavailable; screen-off playback depends on OS policy")
+        else:self.release_suspend()
     def visibility(self):
         if not self.win or not self.engine: return
-        on=self.win.get_visible() and self.win.is_active() and self.status=="Playing"
-        self.engine.visual(on)
+        on=self.win.get_visible() and self.win.get_mapped() and self.win.is_active() and not self.session_locked and self.status=="Playing"
+        visual=on and self.visual_mode!="Off"
+        if visual!=self.visual_active:
+            self.visual_active=visual; self.engine.visual(visual)
+            if not visual:self.visual_state.reset();self.spectrum.queue_draw();self.bigvisual.queue_draw()
         if on and not self.timer: self.timer=GLib.timeout_add(250,self.tick)
         if not on and self.timer: GLib.source_remove(self.timer); self.timer=0
+        self.update_background()
     def draw(self,w,cr,width,height):
-        cr.set_source_rgb(.025,.055,.07); cr.paint()
-        for i,v in enumerate(self.bars):
-            x=i*width/24; step=height/12; n=int(max(0,min(12,(v+60)/5)))
-            cr.set_source_rgb(0,.88,.95)
-            for k in range(n): cr.rectangle(x+1,height-(k+1)*step,max(1,width/24-2),max(1,step-1))
-            cr.fill()
+        draw_visual(cr,width,height,self.visual_state,self.visual_mode)
     def draw_eq(self,w,cr,width,height):
         cr.set_source_rgb(.02,.05,.06); cr.paint()
         if not hasattr(self,"eqsliders") or len(self.eqsliders)<11:return
@@ -233,7 +295,7 @@ class Amp(Gtk.Application):
     def changed(self):
         if self.mpris:self.mpris.changed()
     def save(self):
-        data={**self.cfg,"queue":self.q.items,"volume":self.volume,"shuffle":self.q.shuffle,"repeat":self.q.repeat,"balance":self.balance.get_value(),"eq_on":self.eq_on.get_active(),"preamp":self.eqsliders[0].get_value(),"gains":[s.get_value() for s in self.eqsliders[1:]]}
+        data={**self.cfg,"queue":self.q.items,"visual_mode":self.visual_mode,"keep_awake_playing":self.keep_awake,"volume":self.volume,"shuffle":self.q.shuffle,"repeat":self.q.repeat,"balance":self.balance.get_value(),"eq_on":self.eq_on.get_active(),"preamp":self.eqsliders[0].get_value(),"gains":[s.get_value() for s in self.eqsliders[1:]]}
         try: atomic_write(HOME/"state.json",json.dumps(data,ensure_ascii=False))
         except OSError as e:self.notice(str(e))
     def refresh(self):
@@ -263,24 +325,26 @@ class Amp(Gtk.Application):
         self.interruption.manual();self.wants_play=True
         u=self.q.choose(i)
         if not u:self.wants_play=False;return
-        self.generation+=1;self.title=label(u);self.artist=self.album="";self.duration=0;self.bars=[-60]*24
-        self.song.set_text(self.title);self.info.set_text("LOCAL AUDIO • LOADING");self.refresh();self.engine.load(u);self.changed()
+        self.loaded=True;self.generation+=1;self.visual_state.reset();self.title=label(u);self.artist=self.album="";self.duration=0
+        self.song.set_text(self.title);self.info.set_text("LOCAL AUDIO • LOADING");self.refresh();self.engine.load(u);self.visibility();self.changed()
     def play(self):
         if not self.engine:return
         if self.interruption.active:self.notice("Playback unavailable during call");return
-        if self.status=="Paused":self.wants_play=True;self.engine.play()
+        if self.loaded:
+            if not self.wants_play:self.wants_play=True;self.engine.play();self.update_background()
         elif self.status=="Stopped":
             i=self.selected();self.load(i if i is not None else max(0,self.q.index))
     def pause(self):
         self.interruption.manual();self.wants_play=False
-        if self.engine and (self.status!="Stopped" or self.q.current):self.engine.pause()
+        if self.engine and self.loaded:self.engine.pause()
+        self.update_background()
     def toggle(self):
         if self.interruption.active:self.interruption.manual();self.notice("Automatic resumption cancelled");return
-        self.pause() if self.status=="Playing" else self.play()
+        self.pause() if self.wants_play else self.play()
     def stop(self):
-        self.interruption.manual();self.wants_play=False
+        self.interruption.manual();self.wants_play=False;self.loaded=False
         if self.engine:self.engine.stop()
-        self.status="Stopped";self.clock.set_text("00:00");self.bars=[-60]*24;self.spectrum.queue_draw();self.visibility();self.changed()
+        self.status="Stopped";self.clock.set_text("00:00");self.visual_state.reset();self.spectrum.queue_draw();self.bigvisual.queue_draw();self.visibility();self.changed()
     def next(self,eos=False):
         if self.interruption.active:return
         if self.q.next(eos):self.load(self.q.index)
@@ -310,10 +374,14 @@ class Amp(Gtk.Application):
         elif kind=="eos":
             if not self.interruption.active:self.next(True)
         elif kind=="state":
+            if not self.loaded:return
             if value==Gst.State.PLAYING:
+                if not self.wants_play or self.interruption.active:
+                    self.engine.pause();return
                 self.status="Playing"
-                if self.interruption.active:self.engine.pause()
-            elif value==Gst.State.PAUSED:self.status="Paused"
+            elif value==Gst.State.PAUSED:
+                if self.wants_play and not self.interruption.active:return # preroll is not a user pause
+                self.status="Paused"
             elif value==Gst.State.NULL:self.status="Stopped"
             else:return
             if self.status=="Playing":
@@ -329,7 +397,9 @@ class Amp(Gtk.Application):
             self.info.set_text(str(value.get("audio-codec","AUDIO"))+("  •  "+str(int(value["bitrate"])//1000)+" kbps" if value.get("bitrate") else ""))
             if self.q.current:self.lib.metadata(self.q.current,self.title,self.artist,self.album,int(self.duration))
             self.refresh();self.changed()
-        elif kind=="spectrum" and self.win.get_visible() and self.win.is_active() and self.status=="Playing":self.bars=value;self.spectrum.queue_draw()
+        elif kind=="spectrum" and self.visual_active and self.visual_state.update(value):
+            self.spectrum.queue_draw()
+            if self.vis_expanded:self.bigvisual.queue_draw()
     def change_volume(self,w):
         self.volume=w.get_value()
         if self.engine:self.engine.volume(self.volume)

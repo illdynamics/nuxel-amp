@@ -28,17 +28,27 @@ XML="""<node>
 V=GLib.Variant
 class Mpris:
     def __init__(self,a):
-        self.a=a; self.bus=None; self.ids=[]
+        self.a=a; self.bus=None; self.ids=[]; self.owned=False; self.last={}; self.closed=False
         self.node=Gio.DBusNodeInfo.new_for_xml(XML)
-        self.owner=Gio.bus_own_name(Gio.BusType.SESSION,ROOT+".NuxelAmp",Gio.BusNameOwnerFlags.NONE,self.acquired,None,None)
+        self.owner=Gio.bus_own_name(Gio.BusType.SESSION,ROOT+".NuxelAmp",Gio.BusNameOwnerFlags.NONE,self.acquired,self.name_acquired,self.name_lost)
     def acquired(self,bus,name):
-        self.bus=bus
+        if self.closed:return
+        if self.bus==bus and self.ids:return
+        if self.bus:
+            for i in self.ids:self.bus.unregister_object(i)
+        self.ids=[]; self.bus=bus
         for iface in self.node.interfaces:
             self.ids.append(bus.register_object(PATH,iface,self.method,self.get,self.set))
+    def name_acquired(self,bus,name):
+        if self.closed:return
+        self.owned=True;self.last={};self.changed()
+    def name_lost(self,bus,name):
+        self.owned=False;self.last={}
     def close(self):
+        self.closed=True;self.owned=False
         if self.bus:
             for i in self.ids: self.bus.unregister_object(i)
-        Gio.bus_unown_name(self.owner)
+        Gio.bus_unown_name(self.owner);self.ids=[];self.bus=None
     def trackid(self):
         return PATH+"/track/t"+str(self.a.generation) if self.a.q.current else PATH+"/TrackList/NoTrack"
     def props(self,iface):
@@ -53,9 +63,9 @@ class Mpris:
             meta.update({"xesam:title":V("s",a.title),"xesam:artist":V("as",[a.artist] if a.artist else []),"xesam:album":V("s",a.album),"xesam:url":V("s",q.current),"mpris:length":V("x",int(a.duration*1e6))})
         return {k:V(t,v) for k,t,v in [
             ("PlaybackStatus","s",a.status),("LoopStatus","s",q.repeat),("Rate","d",1.0),("Shuffle","b",q.shuffle),
-            ("Metadata","a{sv}",meta),("Volume","d",a.volume),("Position","x",int(a.engine.timing()[0]*1e6) if a.status!="Stopped" else 0),
+            ("Metadata","a{sv}",meta),("Volume","d",a.volume),("Position","x",int(a.engine.timing()[0]*1e6) if a.status!="Stopped" and a.engine else 0),
             ("MinimumRate","d",1.0),("MaximumRate","d",1.0),("CanGoNext","b",bool(q.items and (q.index+1<len(q.items) or q.repeat=="Playlist" or q.shuffle))),
-            ("CanGoPrevious","b",bool(q.items)),("CanPlay","b",bool(q.items)),("CanPause","b",a.status!="Stopped"),
+            ("CanGoPrevious","b",bool(q.items)),("CanPlay","b",bool(q.items) and not a.interruption.active),("CanPause","b",a.loaded and a.status in ("Playing","Paused")),
             ("CanSeek","b",a.duration>0 and a.status!="Stopped"),("CanControl","b",True)]}
     def get(self,c,s,p,i,n): return self.props(i).get(n)
     def set(self,c,s,p,i,n,v):
@@ -75,14 +85,19 @@ class Mpris:
             elif n=="Seek": a.seek(a.engine.timing()[0]+args[0]/1e6)
             elif n=="SetPosition":
                 if args[0]==self.trackid(): a.seek(args[1]/1e6)
-            elif n=="OpenUri": a.add_paths([args[0]],True)
+            elif n=="OpenUri":
+                from .model import local_path
+                if not local_path(args[0]).is_file():raise ValueError("Only readable local audio is supported")
+                a.add_paths([args[0]],True)
             else:
                 {"Next":a.next,"Previous":a.previous,"Pause":a.pause,"PlayPause":a.toggle,"Stop":a.stop,"Play":a.play}[n]()
             inv.return_value(None)
         except Exception as e: inv.return_dbus_error(ROOT+".Error.Failed",str(e))
     def changed(self):
-        if self.bus:
+        if self.bus and self.owned:
             props=self.props(PLAYER); props.pop("Position",None)
-            self.bus.emit_signal(None,PATH,"org.freedesktop.DBus.Properties","PropertiesChanged",V("(sa{sv}as)",(PLAYER,props,[])))
+            delta={k:v for k,v in props.items() if k not in self.last or not v.equal(self.last[k])}
+            self.last=props
+            if delta:self.bus.emit_signal(None,PATH,"org.freedesktop.DBus.Properties","PropertiesChanged",V("(sa{sv}as)",(PLAYER,delta,[])))
     def seeked(self,seconds):
-        if self.bus: self.bus.emit_signal(None,PATH,PLAYER,"Seeked",V("(x)",(int(seconds*1e6),)))
+        if self.bus and self.owned: self.bus.emit_signal(None,PATH,PLAYER,"Seeked",V("(x)",(int(seconds*1e6),)))

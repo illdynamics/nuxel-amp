@@ -1,5 +1,5 @@
 Name: nuxel-amp
-Version: 0.2.1
+Version: 0.2.2
 Release: 1%{?dist}
 Summary: Native classic cyan GTK4 music player
 License: MIT

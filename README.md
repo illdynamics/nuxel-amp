@@ -1,4 +1,4 @@
-# Nuxel Amp v0.2.1 — Developer preview
+# Nuxel Amp v0.2.2 — Developer preview
 
 Native GTK4 classic-cyan audio player for Nuxel and Fedora. This preview
 retains Python/PyGObject with native GTK/GStreamer; Rust migration is
@@ -7,13 +7,13 @@ There is no PWA/browser runtime or Android userspace dependency.
 
 ## Install / upgrade
 ```
-sudo dnf install ./nuxel-amp-0.2.1-1.noarch.rpm
+sudo dnf install ./nuxel-amp-0.2.2-1.noarch.rpm
 nuxel-amp
 ```
 Unsigned, architecture-independent development RPM. Fedora's normal
 dependency resolution is needed. GTK/GStreamer runtime and actual RPM
 installation have not been tested in this build environment. The project
-owner reported v0.2.0 working; v0.2.1 still needs a visual check. Run as the
+owner reported v0.2.0 working on Nuxel; v0.2.2 still needs a device check. Run as the
 graphical user, not root. Quit the old player before upgrading.
 
 Nuxel only: optional launcher registration:
@@ -24,6 +24,30 @@ sudo python3 /usr/share/nuxel-amp/register-nuxel-launcher.py --apply
 Only apply if dry run identifies the expected launcher registry. This does
 not modify the security registry or audio policy. If the previous release
 was registered, the existing registration remains usable.
+
+## v0.2.2 — visualizations and lock-screen playback
+- Tap the mini analyzer to cycle Classic bars, Peak hold, Mirror, Waterfall,
+  Radial and Off. Press **VIS** (or Ctrl+V) to open the larger visualizations
+  panel and choose a mode. The same real GStreamer 24-band FFT drives both
+  displays at up to 20 Hz; no randomly animated dummy bars. Off, inactive,
+  unmapped and standard screensaver-locked windows stop analyzer messages.
+  The analyzer itself is still in the DSP chain. These are spectrum-based
+  effects, not a PCM oscilloscope or MilkDrop/AVS preset engine.
+- Play/paused tracks hold the application alive independently of the visible
+  window. MENU → Hide player keeps playback and MPRIS running. Stop or Quit
+  releases the playback hold. Standard session MPRIS controls do not require
+  the player window to be visible or focused.
+- MENU → Prevent suspend while playing defaults on; it requests only the GTK
+  SUSPEND inhibitor, not IDLE or lock prevention. Released on pause/stop/quit,
+  configurable for battery use. A backend refusing the request is reported;
+  it cannot override Nuxel kernel suspend or a forced OS sleep. Test both
+  screen lock and screen-off on hardware.
+- Phosh/desktop MPRIS clients can discover `org.mpris.MediaPlayer2.NuxelAmp`.
+  The custom Nuxel Home lock screen in the supplied repository has no MPRIS
+  consumer. A **separate, optional OS-side companion patch** is included in
+  `packaging/nuxel/lockscreen/`; simply installing the RPM does not install a
+  widget on that custom lock screen. See its README for application and tests.
+- The 0.2.1 undecorated layout, local library, settings, EQ and app ID remain.
 
 ## v0.2.1 changes
 - Undecorated main GTK window: no extra system title bar or close button.
@@ -80,7 +104,7 @@ python3 -m unittest discover -s tests -v
 Build conventional unsigned RPM on Fedora using the included spec:
 ```
 mkdir -p ~/rpmbuild/{SOURCES,SPECS}
-cp nuxel-amp-0.2.1.tar.gz ~/rpmbuild/SOURCES/
+cp nuxel-amp-0.2.2.tar.gz ~/rpmbuild/SOURCES/
 cp packaging/nuxel-amp.spec ~/rpmbuild/SPECS/
 rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
 ```
@@ -88,7 +112,7 @@ Install the required build dependencies on Fedora first.
 
 ## GitHub Actions
 Push this source tree (including `.github/workflows/rpm.yml`) to the repository.
-The Fedora 43 workflow runs the tests, validates the desktop file, builds the
+The Fedora 43 workflow runs unit tests and a new Xvfb/private-session-D-Bus GTK/GStreamer smoke test, validates the desktop file, builds the
 noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
 **Actions → Build Fedora RPM → Artifacts**. The Fedora build may include the
 `.fc43` release suffix; install the actual downloaded binary RPM filename.
@@ -96,7 +120,7 @@ noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
 ## Still open
 Rust/Cargo/Meson conversion, exact visual comparison, runtime GTK smoke test,
 actual GStreamer playback/codec checks, Nuxel call ABI, physical phone tests,
-screen-off/suspend behavior, performance measurements, album artwork cache,
+screen-off/suspend behavior, custom Nuxel lock-screen patch compilation/deployment, performance measurements, album artwork cache,
 event-driven filesystem monitoring, interchangeable skins, radio streaming,
 startup voiceover, signed native `.nuxel` and Flatpak builds. No performance
 target or physical-device outcome is asserted as measured.

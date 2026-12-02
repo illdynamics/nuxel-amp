@@ -1,49 +1,36 @@
-# Nuxel Amp v0.2.1 build report
+# Nuxel Amp v0.2.2 build report
 
-## Patch scope
-- Based directly on the v0.2.0 GitHub-ready source that the project owner reported working.
-- Main GTK window is explicitly undecorated; the internal main-player header and its minimize/hide controls were removed.
-- No forced fullscreen, shell changes, or changes to playback, database, app ID, or routing. The bottom navigation safe area is preserved.
-- Equalizer/Playlist headers and menu-based Quit remain available.
-- Version updated in Python, RPM spec, portable builder, native manifest and AppStream metadata. GitHub Actions workflow retained.
-- Regression checks verify the main-window decoration and internal title-strip changes at source level. Visual confirmation on Nuxel/Fedora and the GitHub RPM job are still required.
+## Scope and implementation
+Based on the exact v0.2.1 GitHub-ready ZIP; retains the Python/PyGObject native
+GTK4/GStreamer architecture, existing local DB and configuration, and the
+undecorated title-bar fix. No browser runtime in the player.
 
-## v0.2.1 verification
-- 13/13 tests passed (11 existing model/library/call-policy tests plus two source-level chrome checks).
-- Existing SQLite tests emit ResourceWarnings for unclosed connections under Python 3.13; this patch does not change library internals.
-- No GTK4 runtime or rpmbuild available here. The graphical layout and new RPM transaction were not exercised in this environment.
+- Five 24-band real-spectrum visualizations plus Off, with a large VIS panel.
+  Bounded 48-frame waterfall history and peak hold/decay, no synthetic audio
+  response, no new decoder or GPU dependencies. Not MilkDrop or PCM scope.
+- Playback hold and standard MPRIS improvements; suspend-only GTK inhibitor
+  enabled by default while requested playback is active, released on pause,
+  stop or quit. No idle inhibitor. The OS may refuse or ignore this request.
+- Optional OS-side custom Home lock-screen companion targets fixed Amp
+  session-bus MPRIS status and Play/Pause. Inspect/apply separately; no root
+  bridge changes, no track metadata or credential access. Patch matches the
+  provided Nuxel snapshot. Does not support other players.
+- Updated release metadata, docs and GitHub workflow. Added a real GTK/audio
+  decoding/spectrum + session-bus smoke test to Fedora CI, using a generated
+  WAV and synchronized fakesink (no actual sound card required).
 
-## Historical v0.2.0 report
+## Executed locally
+- Existing 13 plus 7 new Python unit tests: 20 passed.
+- Python compileall passed. Existing SQLite tests emit connection cleanup
+  ResourceWarnings (not new functional failures).
+- Nuxel companion patch: git apply --check and application succeeded against
+  exact extracted source files from the Nuxel ZIP. JS syntax checks passed.
 
-
-Compared both supplied recommendation documents and all four SVG schematic references.
-Recovered 17,579 local-header entries from the old Nuxel archive (central directory
-missing; final large boot artifact truncated). The full source cannot be audited
-from this copy. Verified recovered documents: docs/app-store.md,
-docs/audio-output-routing-102000.md, NUXEL-TELEPHONY-AUDIO-SMOOTHNESS.md and
-docs/secure-data/BASELINE.md. Nuxel soundd owns output policy. The player does
-not change that policy or write hardware state.
-
-## Verification
-- 11/11 Python model/call-state/FTS migration and capacity tests passed.
-- 20,000 distinct synthetic tracks indexed, queried and deduplicated.
-- All Python source parsed with ast.
-- RPM archive generated with existing portable builder; separate extraction check below.
-- No GTK4 introspection, Rust, rpmbuild or physical device available.
-
-## Alignment
-Implemented in source: GTK4, custom responsive stacked/pane layout, seven-segment
-clock, virtualized playlist, SQLite FTS5, incremental tag scan, event-driven
-configurable call-state observer, manual cancellation of resume, runtime codec
-diagnostics and inactive display timer suppression. Existing GStreamer DSP,
-MPRIS and playlist functions retained. All are native code bindings, not a PWA.
-
-Partial: Python remains in place of requested Rust; no Rust binary. Actual
-Nuxel call-state service contract could not be verified and is not preconfigured.
-Spectrum messages/rendering stop while inactive, but internal analysis may continue.
-No CPU/battery/startup timing claimed. Native manifest is a draft, not signed.
-Flatpak is a follow-up plan. No runtime, DNF or screenshot verification performed.
-No radio streaming, album artwork cache, filesystem watcher, detachable windows,
-interchangeable skins, or supplied startup voiceover implemented.
-
-Independent libarchive RPM extraction verified all 24 payload entries byte-for-byte against the build inputs.
+## Not executed here
+This environment lacks PyGObject, GTK4 introspection bindings, Fedora
+rpmbuild and WebKit GTK development headers. The new GTK/GStreamer/MPRIS
+runtime smoke test is included as a CI gate but has not run here. The native
+Nuxel host patch is not compiled/deployed, and the actual phone lock screen,
+screen-off audio, suspend inhibition, UI dimensions, and performance are
+unverified. Do not claim a tested hardware or production release until
+those checks pass. No RPM was requested or built in this turn.

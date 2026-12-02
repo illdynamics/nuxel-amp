@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.2 — 2026-12-02
+
+- Add five real-spectrum visualizers, Off, a larger VIS panel, and mode persistence.
+- Keep playback alive while hidden; improve MPRIS status and control updates.
+- Configurable playback-only suspend inhibition; no idle or lock inhibitor.
+- Add optional Nuxel Home lock-screen play/pause companion patch, not automatically installed.
+- Add seven unit tests and a Fedora GTK/GStreamer/MPRIS runtime smoke gate.
+- Preserve the undecorated main window and existing library.
+- Bump RPM, application, AppStream and native-manifest metadata.
+
+The on-device lock screen, suspend behavior and graphical runtime still need verification.
+
 ## 0.2.1 — 2026-12-02
 
 ### Fixed

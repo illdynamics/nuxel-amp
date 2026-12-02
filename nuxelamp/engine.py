@@ -72,4 +72,7 @@ class Engine:
             if s and s.get_name()=="spectrum":
                 try:
                     v=s.get_value("magnitude"); self.callback("spectrum",[float(x) for x in v])
-                except (TypeError,ValueError): pass
+                except (TypeError,ValueError,AttributeError):
+                    try:
+                        v=s.get_value("magnitude"); self.callback("spectrum",[float(Gst.ValueList.get_value(v,i)) for i in range(Gst.ValueList.get_size(v))])
+                    except (TypeError,ValueError,AttributeError): pass
