@@ -167,7 +167,7 @@ jobs:
           if-no-files-found: ignore
   release:
     needs: [rpm, windows, macos]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/tags/v0.2.8')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/tags/v0.2.9')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -177,13 +177,13 @@ jobs:
         with:
           path: collected
       - name: Verify release matrix and stage files
-        run: python packaging/verify-release.py collected release v0.2.8
+        run: python packaging/verify-release.py collected release v0.2.9
       - name: Create tag and prerelease draft after green trusted Windows build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.2.8
+          tag=v0.2.9
           # Never replace an existing tag. A later main push cannot mutate this release.
           existing=$(git ls-remote --tags origin "refs/tags/$tag")
           if [ -n "$existing" ]; then
@@ -201,4 +201,4 @@ jobs:
             echo "Release already exists; no assets replaced."
             exit 0
           fi
-          gh release create "$tag" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes "Native CI build and installation smoke tests passed on the tagged commit. Developer preview; Windows Authenticode and installed payload signatures verified by CI. Smart App Control acceptance still requires testing on a protected Windows 11 PC; macOS is not notarized. Physical audio, media keys, OS compatibility and trusted signing still require release-owner verification."
+          gh release create "$tag" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes "Native CI build and installation smoke tests passed on the tagged commit. Developer preview; Windows Authenticode and installed payload signatures verified by CI. Smart App Control acceptance still requires testing on a protected Windows 11 PC; See native evidence for macOS signing and notarization status. Physical audio, media keys, OS compatibility and trusted signing still require release-owner verification."

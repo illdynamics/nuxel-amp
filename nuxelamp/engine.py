@@ -1,6 +1,8 @@
 import gi
 import struct
 import sys
+import threading
+from collections import deque
 from .analysis_pcm import PCMAnalyzer, RATE
 gi.require_version("Gst","1.0")
 from gi.repository import Gst
@@ -11,7 +13,10 @@ class Engine:
         self.callback=callback
         self.player=Gst.ElementFactory.make("playbin3")
         if not self.player: raise RuntimeError("Missing GStreamer playbin3")
-        self.player.set_property("flags", 2) # audio only; no video/text
+        # AUDIO | FORCE_FILTERS. Without FORCE_FILTERS, playsink can omit
+        # our DSP chain with native audio sinks. Master gain is explicitly
+        # applied in that chain, independent of the sink's hardware volume.
+        self.player.set_property("flags", 0x002 | 0x800)
         self.filter=Gst.Bin.new("amp-dsp")
         self.convert=self.make("audioconvert")
         self.pre=self.make("volume")
@@ -24,14 +29,16 @@ class Engine:
         self.spec.set_property("bands",24); self.spec.set_property("threshold",-60)
         self.spec.set_property("interval",50*Gst.MSECOND); self.spec.set_property("post-messages",False)
         self.tee=self.make("tee")
-        self.mainq=self.make("queue")
+        self.mainq=self.make("queue"); self.master=self.make("volume")
         self.tapq=self.make("queue"); self.tapq.set_property("leaky",2); self.tapq.set_property("max-size-buffers",2); self.tapq.set_property("max-size-bytes",0); self.tapq.set_property("max-size-time",0)
         self.valve=self.make("valve"); self.valve.set_property("drop",True); self.valve.set_property("drop-mode",2)
         tapconvert=self.make("audioconvert"); tapresample=self.make("audioresample"); caps=self.make("capsfilter")
         caps.set_property("caps",Gst.Caps.from_string(f"audio/x-raw,format=F32LE,channels=1,rate={RATE},layout=interleaved"))
         self.pcm=self.make("appsink"); self.pcm.set_property("max-buffers",1); self.pcm.set_property("drop",True); self.pcm.set_property("sync",sys.platform=="darwin"); self.pcm.set_property("async",False); self.pcm.set_property("wait-on-eos",False)
         self.pcm_enabled=False; self.analyzer=PCMAnalyzer()
-        elements=[self.convert,self.pre,self.eq,self.pan,self.spec,self.tee,self.mainq]
+        self.pcm_lock=threading.Lock(); self.pcm_samples=deque(maxlen=8192); self.pcm_packets=0
+        self.pcm.set_property("emit-signals",True); self.pcm.connect("new-sample",self.capture_pcm)
+        elements=[self.convert,self.pre,self.eq,self.pan,self.spec,self.tee,self.mainq,self.master]
         branch=[self.tapq,self.valve,tapconvert,tapresample,caps,self.pcm]
         for x in elements+branch: self.filter.add(x)
         for a,b in list(zip(elements,elements[1:]))+list(zip(branch,branch[1:]))+[(self.tee,self.tapq)]:
@@ -45,8 +52,8 @@ class Engine:
         if not e: raise RuntimeError("Missing GStreamer plugin: "+name)
         return e
     def load(self,uri):
-        self.analyzer.reset()
         self.player.set_state(Gst.State.NULL)
+        self.reset_pcm()
         self.bus.set_flushing(True); self.bus.set_flushing(False)
         self.player.set_property("uri",uri)
         self.play()
@@ -61,25 +68,42 @@ class Engine:
     def timing(self):
         a,p=self.player.query_position(Gst.Format.TIME); b,d=self.player.query_duration(Gst.Format.TIME)
         return (max(0,p)/Gst.SECOND if a else 0,max(0,d)/Gst.SECOND if b else 0)
-    def volume(self,value): self.player.set_property("volume",float(value))
+    def volume(self,value): self.master.set_property("volume",max(0.,min(1.,float(value))))
     def balance(self,value): self.pan.set_property("panorama",float(value))
     def eq_update(self, enabled, gains, preamp):
         self.pre.set_property("volume",10**(preamp/20) if enabled else 1.0)
         for i,g in enumerate(gains): Gst.ChildProxy.get_child_by_index(self.eq,i).set_property("gain",float(g if enabled else 0))
+    def reset_pcm(self):
+        with self.pcm_lock:self.pcm_samples.clear()
+        self.analyzer.reset()
     def visual(self,on,pcm=False):
         self.spec.set_property("post-messages",False)
-        pcm=bool(on and pcm)
-        if pcm!=self.pcm_enabled:
-            self.pcm_enabled=pcm; self.valve.set_property("drop",not pcm)
-            if not pcm:self.pcm.emit("try-pull-sample",0);self.analyzer.reset()
-    def analysis_frame(self):
-        if not self.pcm_enabled:return None
-        sample=self.pcm.emit("try-pull-sample",0)
-        if not sample:return None
+        enabled=bool(on and pcm)
+        if enabled!=self.pcm_enabled:
+            with self.pcm_lock:
+                self.pcm_enabled=enabled
+                self.pcm_samples.clear()
+            self.analyzer.reset()
+            self.valve.set_property("drop",not enabled)
+    def capture_pcm(self,sink):
+        # Streaming thread: never touch GTK or perform FFT here. Consume
+        # every delivered sample, retaining a bounded recent PCM window.
+        sample=sink.emit("pull-sample")
+        if sample is None:return Gst.FlowReturn.OK
         buf=sample.get_buffer(); size=buf.get_size()//4
-        if not size:return None
-        n=min(size,4096);raw=buf.extract_dup((size-n)*4,n*4)
-        return self.analyzer.feed(struct.unpack("<%df"%n,raw))
+        if size:
+            n=min(size,8192)
+            raw=buf.extract_dup((size-n)*4,n*4)
+            values=struct.unpack("<%df"%n,raw)
+            with self.pcm_lock:
+                if self.pcm_enabled:
+                    self.pcm_samples.extend(values);self.pcm_packets+=1
+        return Gst.FlowReturn.OK
+    def analysis_frame(self):
+        with self.pcm_lock:
+            if not self.pcm_enabled or not self.pcm_samples:return None
+            samples=list(self.pcm_samples);self.pcm_samples.clear()
+        return self.analyzer.feed(samples)
     def waveform(self):
         frame=self.analysis_frame()
         return frame[1] if frame else None
