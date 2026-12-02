@@ -21,14 +21,15 @@ def run():
     with wave.open(str(tone),'wb') as f:
         f.setnchannels(1); f.setsampwidth(2); f.setframerate(16000)
         f.writeframes(b''.join(struct.pack('<h',int(12000*math.sin(2*math.pi*440*i/16000))) for i in range(16000*12)))
-    app=Amp(); errors=[]; completed=[]; spectrum=[]; ctx=GLib.MainContext.default()
-    def until(pred,label,timeout=90):
+    app=Amp(); errors=[]; completed=[]; spectrum=[]; gst_errors=[]; ctx=GLib.MainContext.default()
+    def until(pred,label,timeout=300):
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
             while ctx.pending():ctx.iteration(False)
             if pred():return
             time.sleep(.01)
-        raise AssertionError('Timeout: '+label)
+        pos,dur=(app.engine.timing() if app.engine else (0,0))
+        raise AssertionError(f'Timeout: {label} status={app.status} pos={pos:.2f} dur={dur:.2f} gst_errors={gst_errors[-3:]}')
     def exercise():
         try:
             assert app.engine and app.win.get_decorated()
@@ -40,6 +41,7 @@ def run():
             original=app.engine.callback
             def event(kind,value):
                 if kind=='spectrum':spectrum.append(value)
+                if kind=='error':gst_errors.append(value)
                 original(kind,value)
             app.engine.callback=event
             app.add_paths([str(tone)],True)

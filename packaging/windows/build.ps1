@@ -12,6 +12,8 @@ Run-Checked cl.exe @("/I$CppWinRT",'/nologo','/std:c++17','/EHsc','/LD','/MT','/
 Run-Checked python @('-m','unittest','discover','-s','tests','-v')
 Run-Checked python @('-m','PyInstaller','--noconfirm','--clean','packaging/desktop/nuxel-amp.spec')
 $Bundle = (Resolve-Path 'dist/Nuxel Amp').Path
+if (-not $env:CONDA_PREFIX) { throw 'CONDA_PREFIX is not set; run inside the activated conda environment' }
+Run-Checked python @('packaging/desktop/pyi_gstreamer.py', $Bundle, $env:CONDA_PREFIX)
 $Out = (New-Item -ItemType Directory -Force artifacts).FullName
 $Report = Join-Path $Out 'windows-smoke.txt'
 Remove-Item $Report -ErrorAction SilentlyContinue

@@ -62,7 +62,13 @@ function Probe([string]$Name) {
     try {
         $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
         $exe = Join-Path $Install 'Nuxel Amp.exe'
-        Run-Process $exe @('--self-test', ('"' + $Report + '"'))
+        try {
+            Run-Process $exe @('--self-test', ('"' + $Report + '"'))
+        }
+        catch {
+            if (Test-Path $Report) { Get-Content $Report }
+            throw
+        }
         if (-not (Test-Path $Report) -or -not ((Get-Content $Report -Raw).StartsWith('PASS:'))) {
             if (Test-Path $Report) { Get-Content $Report }
             throw "Installed probe failed: $Name"
