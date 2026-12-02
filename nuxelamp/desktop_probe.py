@@ -44,6 +44,11 @@ def run():
             def event(kind,value):
                 if kind=='spectrum':spectrum.append(value)
                 if kind=='error':gst_errors.append(value)
+                # The unsynced fakesink can reach EOS before the PCM appsink is
+                # sampled. Hold EOS during the probe; the explicit app.stop()
+                # below still exercises the real stop path.
+                if kind=='eos':
+                    return
                 original(kind,value)
             app.engine.callback=event
             app.add_paths([str(tone)],True)
