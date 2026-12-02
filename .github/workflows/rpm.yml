@@ -1,0 +1,99 @@
+name: Build Fedora RPM
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rpm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rpm:
+    name: Build noarch RPM and SRPM
+    runs-on: ubuntu-latest
+    container: fedora:43
+    steps:
+      - name: Install packaging tools
+        run: |
+          dnf -y install \
+            git rpm-build python3 python3-gobject python3-gstreamer1 \
+            gtk4 gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good \
+            desktop-file-utils
+
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read package version
+        id: ver
+        run: |
+          version="$(sed -n 's/^Version:[[:space:]]*//p' packaging/nuxel-amp.spec)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building nuxel-amp $version"
+
+      - name: Run test suite
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+
+      - name: Validate desktop file and AppStream metadata
+        run: |
+          desktop-file-validate data/org.nuxel.Amp.desktop
+          if command -v appstreamcli >/dev/null 2>&1; then
+            appstreamcli validate --no-net data/org.nuxel.Amp.metainfo.xml || true
+          fi
+
+      - name: Build source tarball
+        run: |
+          set -eux
+          version="${{ steps.ver.outputs.version }}"
+          from_ref=HEAD
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            from_ref="${GITHUB_REF_NAME}"
+          fi
+          git archive --format=tar.gz --prefix="nuxel-amp-${version}/" \
+            -o "${GITHUB_WORKSPACE}/nuxel-amp-${version}.tar.gz" "${from_ref}"
+          mkdir -p ~/rpmbuild/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
+          cp "${GITHUB_WORKSPACE}/nuxel-amp-${version}.tar.gz" ~/rpmbuild/SOURCES/
+          cp packaging/nuxel-amp.spec ~/rpmbuild/SPECS/
+
+      - name: Build binary RPM and SRPM
+        run: rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
+
+      - name: Collect artifacts and checksums
+        run: |
+          set -eux
+          mkdir -p "${GITHUB_WORKSPACE}/dist"
+          find ~/rpmbuild/RPMS ~/rpmbuild/SRPMS -name '*.rpm' -exec cp -v {} "${GITHUB_WORKSPACE}/dist/" \;
+          cd "${GITHUB_WORKSPACE}/dist"
+          sha256sum *.rpm > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload RPM artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuxel-amp-${{ steps.ver.outputs.version }}-rpm
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Attach packages to release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Nuxel Amp ${{ github.ref_name }}
+          body: |
+            Unsigned, architecture-independent (`noarch`) development RPM and SRPM
+            for Nuxel Amp ${{ steps.ver.outputs.version }}, built on Fedora 43.
+
+            Install with `sudo dnf install ./nuxel-amp-*.noarch.rpm`.
+            Verify downloads against `SHA256SUMS.txt`.
+          files: dist/*
+          fail_on_unmatched_files: true
