@@ -1,0 +1,81 @@
+name: Build native desktop installers
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          environment-file: packaging/desktop/environment.yml
+          activate-environment: nuxel-amp-build
+          auto-activate-base: false
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install packaging tools
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build and verify Windows installers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          conda list -n nuxel-amp-build --explicit | Out-File -Encoding ascii windows-deps.txt
+          conda run -n nuxel-amp-build --no-capture-output pwsh -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' -Wix "$env:USERPROFILE\.dotnet\tools\wix.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          conda run -n nuxel-amp-build --no-capture-output pwsh -NoProfile -File packaging/windows/verify-install.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item windows-deps.txt artifacts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuxel-amp-windows-x64
+          path: artifacts/
+          if-no-files-found: error
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          environment-file: packaging/desktop/environment.yml
+          activate-environment: nuxel-amp-build
+          auto-activate-base: false
+      - name: Build and verify macOS installers
+        shell: bash -el {0}
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(python -c 'import platform; print(platform.machine())')" = "$EXPECTED_ARCH"
+          conda list --explicit > macos-deps.txt
+          bash packaging/macos/build.sh
+          bash packaging/macos/verify-install.sh
+          cp macos-deps.txt artifacts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuxel-amp-macos-${{ matrix.arch }}
+          path: artifacts/
+          if-no-files-found: error

@@ -8,7 +8,7 @@ class WindowChromeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         source = Path(__file__).resolve().parents[1] / 'nuxelamp' / 'app.py'
-        cls.tree = ast.parse(source.read_text())
+        cls.tree = ast.parse(source.read_text(encoding="utf-8"))
         amp = next(node for node in cls.tree.body if isinstance(node, ast.ClassDef) and node.name == 'Amp')
         cls.build = next(node for node in amp.body if isinstance(node, ast.FunctionDef) and node.name == 'build')
         cls.options = next(node for node in amp.body if isinstance(node, ast.FunctionDef) and node.name == 'options')
@@ -17,7 +17,7 @@ class WindowChromeTests(unittest.TestCase):
         calls = [node for node in ast.walk(self.build) if isinstance(node, ast.Call)]
         decorations = [call for call in calls if ast.unparse(call.func) == 'self.win.set_decorated']
         self.assertEqual(len(decorations), 1)
-        self.assertEqual(ast.literal_eval(decorations[0].args[0]), False)
+        self.assertEqual(ast.unparse(decorations[0].args[0]), "not LINUX")
 
     def test_no_redundant_player_header(self):
         calls = [node for node in ast.walk(self.build) if isinstance(node, ast.Call)]

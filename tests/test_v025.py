@@ -16,8 +16,8 @@ class ExtendedStudioTests(unittest.TestCase):
             self.assertTrue(all(0<=a<=1 and w>0 and 0<=k<6 and all(math.isfinite(v) for p in points for v in p) for points,k,a,w in active))
     def test_lock_companion_uses_new_ids(self):
         root=Path(__file__).resolve().parents[1]/'packaging/nuxel/lockscreen'
-        self.assertIn('frame.preset>13',(root/'amp-lockscreen.js').read_text())
-        for name in EXTRA_PRESETS:self.assertIn('"'+name+'"',(root/'upgrade-024-to-025.patch').read_text())
+        self.assertIn('frame.preset>13',(root/'amp-lockscreen.js').read_text(encoding="utf-8"))
+        for name in EXTRA_PRESETS:self.assertIn('"'+name+'"',(root/'upgrade-024-to-025.patch').read_text(encoding="utf-8"))
     def test_silence_and_maximum_frames(self):
         for preset in EXTRA_PRESETS:
             for lv,wv in (([0]*24,[0]*128),([1]*24,[(-1)**i for i in range(128)])):

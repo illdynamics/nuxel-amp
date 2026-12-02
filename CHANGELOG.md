@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.7 — 2026-12-02
+- Add Windows C++/WinRT SMTC and macOS Objective-C++ Now Playing bridge sources.
+- Add native sleep prevention and per-user desktop data lock.
+- Add native Actions matrix, installed-bundle probes and gated draft releases.
+- Preserve Linux engine, Nuxel integration and all 14 Studio presets.
+- Native compilation, signing, installer creation and hardware testing remain unverified.
+
+## 0.2.6 — 2026-12-02
+- Add Windows and macOS desktop portability boundary and frozen app entry point.
+- Handle Windows drive letters, local file URIs and Unicode playlists.
+- Preserve Linux chrome, MPRIS, lock-screen companion, DSP and all 14 Studio presets.
+- Add native desktop window controls, focused media-key handling and data directories.
+- Add PyInstaller, Inno Setup, WiX MSI, macOS DMG/PKG build recipes and runtime probe.
+- Add cross-platform tests and a CI implementation prompt. Native desktop builds,
+  signing, global media controls and physical testing remain pending.
+
 ## 0.2.5 — 2026-12-02
 - Add six original fullscreen Studio presets: Event Horizon, Cyber Grid,
   Quantum Bloom, Gravity Well, Acid Kaleidoscope and Pulse Nebula.

@@ -16,8 +16,9 @@ from .studio import StudioState, PRESETS as STUDIO_PRESETS
 from .studio_ui import StudioView
 from .lockvisual import LockVisual, encode
 from .metadata import discover
-ASSETS=Path(os.environ.get("NUXEL_AMP_ASSETS",str(Path(__file__).resolve().parents[1]/"assets")))
-HOME=Path(GLib.get_user_data_dir())/"nuxel-amp"
+from .platforms import LINUX, assets_directory, data_directory
+ASSETS=assets_directory()
+HOME=data_directory(GLib.get_user_data_dir())
 QUEUE_LIMIT=20000
 PRESETS={"Flat":[0]*10,"Bass boost":[7,5,3,1,0,0,0,0,0,0],"Rock":[5,3,-2,-3,0,2,4,5,4,2],"Vocal":[-3,-2,0,3,5,4,1,-1,-2,-3],"Electronic":[5,4,1,-2,0,2,3,4,5,4]}
 def timefmt(s): return f"{int(s)//60:02}:{int(s)%60:02}"
@@ -41,7 +42,7 @@ def scale(lo,hi,step,value,vertical=False):
     return w
 class Amp(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="org.nuxel.Amp",flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        super().__init__(application_id="org.nuxel.Amp",flags=Gio.ApplicationFlags.HANDLES_OPEN | (Gio.ApplicationFlags.FLAGS_NONE if LINUX else Gio.ApplicationFlags.NON_UNIQUE))
         self.q=Queue(); self.win=None; self.engine=None; self.mpris=None; self.timer=0
         self.status="Stopped"; self.title="No track loaded"; self.artist=""; self.album=""; self.duration=0; self.generation=0
         self.volume=.8; self.sync=False; self.scan_busy=False
@@ -50,11 +51,11 @@ class Amp(Gtk.Application):
         self.keep_awake=True; self.vis_expanded=False; self.loaded=False
         self.studio_state=StudioState(); self.studio=None; self.studio_preset=STUDIO_PRESETS[0]; self.studio_autohide=True; self.lock_visual_enabled=False; self.lock_visual=LockVisual(); self.lock_timer=0; self.pcm_active=False
         self.scan_stop=threading.Event()
-        self.callwatch=None; self.interruption=Interruption(); self.wants_play=False; self.mobile=None
+        self.native_media=None; self.native_attempted=False; self.callwatch=None; self.interruption=Interruption(); self.wants_play=False; self.mobile=None
     def do_startup(self):
         Gtk.Application.do_startup(self)
         HOME.mkdir(parents=True,exist_ok=True); self.lib=Library(HOME/"library.sqlite")
-        try: self.cfg=json.loads((HOME/"state.json").read_text())
+        try: self.cfg=json.loads((HOME/"state.json").read_text(encoding="utf-8"))
         except (OSError,ValueError): self.cfg={}
         if not isinstance(self.cfg,dict): self.cfg={}
         self.interruption.auto_resume=bool(self.cfg.get("resume_after_call",False))
@@ -82,13 +83,23 @@ class Amp(Gtk.Application):
             self.build()
             try:
                 self.engine=Engine(self.event); self.engine.volume(self.volume); self.update_eq(); self.engine.balance(self.balance.get_value())
-                self.mpris=Mpris(self)
-                self.session_lock=SessionLock(self.on_session_lock)
-                if isinstance(self.cfg.get("call_source"),dict):
+                if LINUX:
+                    self.mpris=Mpris(self)
+                    self.session_lock=SessionLock(self.on_session_lock)
+                if LINUX and isinstance(self.cfg.get("call_source"),dict):
                     try:self.callwatch=CallWatch(self.cfg["call_source"],self.call_state)
                     except Exception as e:self.notice("Call integration unavailable: "+str(e))
             except Exception as e: self.notice("Audio backend unavailable: "+str(e))
         self.win.present(); self.visibility()
+        if not LINUX and self.engine and not self.native_attempted:
+            self.native_attempted=True
+            GLib.idle_add(self.start_native_media)
+    def start_native_media(self):
+        try:
+            from .native_media import NativeMedia
+            self.native_media=NativeMedia(self);self.update_background()
+        except Exception as e:self.notice("Native media controls unavailable: "+str(e))
+        return False
     def do_open(self,files,n_files,hint):
         self.activate(); self.add_paths([f.get_uri() for f in files],True)
     def do_shutdown(self):
@@ -100,6 +111,7 @@ class Amp(Gtk.Application):
         if self.playback_hold:self.release(); self.playback_hold=False
         if self.timer: GLib.source_remove(self.timer)
         if self.callwatch: self.callwatch.close()
+        if self.native_media:self.native_media.close();self.native_media=None
         if self.mpris: self.mpris.close()
         if self.engine: self.engine.close()
         if self.win: self.save()
@@ -115,8 +127,10 @@ class Amp(Gtk.Application):
     def build(self):
         self.win=Gtk.ApplicationWindow(application=self,title="Nuxel Amp"); self.win.set_default_size(550,820)
         # Nuxel already provides navigation; no GTK/compositor title bar.
-        self.win.set_decorated(False)
+        self.win.set_decorated(not LINUX)  # Desktop chrome; Nuxel remains immersive.
         self.win.set_size_request(320,400); self.win.add_css_class("amp")
+        if not LINUX:
+            keys=Gtk.EventControllerKey.new(); keys.connect("key-pressed", self.desktop_key); self.win.add_controller(keys)
         self.win.connect("close-request",self.close_window); self.win.connect("notify::visible",lambda *_:self.visibility())
         self.win.connect("notify::is-active",lambda *_:self.visibility())
         self.win.connect("map",lambda *_:self.visibility()); self.win.connect("unmap",lambda *_:self.visibility())
@@ -240,22 +254,28 @@ class Amp(Gtk.Application):
         check.set_active(self.interruption.auto_resume)
         def changed(c):
             self.interruption.auto_resume=c.get_active();self.cfg["resume_after_call"]=c.get_active();self.save()
-        check.connect("toggled",changed);b.append(check)
+        check.connect("toggled",changed);
+        if LINUX:b.append(check)
         awake=Gtk.CheckButton(label="Prevent suspend while playing (screen may lock/off)"); awake.set_active(self.keep_awake)
         def awake_changed(c):
             self.keep_awake=c.get_active();self.update_background();self.save()
-        awake.connect("toggled",awake_changed);b.append(awake)
+        awake.connect("toggled",awake_changed);
+        b.append(awake)
         b.append(button("Visualizations (Ctrl+V)",lambda:(w.close(),self.toggle_visual())))
         b.append(button("Fullscreen Visualizer (F11)",lambda:(w.close(),self.toggle_studio())))
         for label_,attr in [("Auto-hide fullscreen controls", "studio_autohide"),("Lock-screen visualizer (Nuxel OS patch)","lock_visual_enabled")]:
+            if attr=="lock_visual_enabled" and not LINUX:continue
             opt=Gtk.CheckButton(label=label_);opt.set_active(getattr(self,attr))
             def setting(c,key=attr):
                 setattr(self,key,c.get_active())
                 if key=="lock_visual_enabled" and not c.get_active():self.lock_visual.clear()
                 self.visibility();self.save()
             opt.connect("toggled",setting);b.append(opt)
-        b.append(button("Hide player (keep music playing)",lambda:(w.close(),self.close_window(self.win))))
-        status=text("Call provider: "+("configured (device test required)" if self.callwatch else "not configured"));status.set_wrap(True);b.append(status)
+        if LINUX:
+            b.append(button("Hide player (keep music playing)",lambda:(w.close(),self.close_window(self.win))))
+            status=text("Call provider: "+("configured (device test required)" if self.callwatch else "not configured"));status.set_wrap(True);b.append(status)
+        else:
+            status=text("Desktop preview: system-wide media keys / Now Playing integration not yet available. Minimize to keep playing.");status.set_wrap(True);b.append(status)
         plugins=["playbin3","equalizer-nbands","spectrum","audiopanorama","mpegaudioparse","flacdec","vorbisdec","opusdec","wavparse"]
         diagnostic=text("\n".join(n+": "+("available" if Gst.ElementFactory.find(n) else "missing") for n in plugins));diagnostic.set_xalign(0);b.append(diagnostic)
         b.append(button("Close",w.close));b.append(button("Quit Nuxel Amp",self.quit));w.present()
@@ -272,7 +292,15 @@ class Amp(Gtk.Application):
             self.wants_play=True;self.engine.play();self.update_background();self.notice("Music resumed after call")
         elif active is None:self.notice("Call state unavailable; automatic resumption cancelled")
         self.changed()
+    def desktop_key(self, controller, keyval, keycode, state):
+        for name, callback in (("AudioPlay",self.toggle),("AudioPause",self.pause),("AudioStop",self.stop),("AudioNext",self.next),("AudioPrev",self.previous)):
+            code=getattr(Gdk,"KEY_"+name,None)
+            if code is not None and keyval==code:
+                callback();return True
+        return False
     def close_window(self,w):
+        if not LINUX:
+            self.quit();return True  # Never leave an inaccessible hidden process on desktop.
         if self.loaded: self.exit_studio(); self.win.hide()
         else: self.quit()
         return True
@@ -287,18 +315,19 @@ class Amp(Gtk.Application):
         if keep and not self.playback_hold:self.hold();self.playback_hold=True
         elif not keep and self.playback_hold:self.release();self.playback_hold=False
         playing=self.loaded and self.wants_play
-        if playing and self.keep_awake:
+        if LINUX and playing and self.keep_awake:
             if not self.suspend_attempted:
                 self.suspend_attempted=True
                 try:self.suspend_cookie=self.inhibit(self.win,Gtk.ApplicationInhibitFlags.SUSPEND,"Nuxel Amp audio playback")
                 except Exception:self.suspend_cookie=0
                 if not self.suspend_cookie:self.notice("Suspend inhibitor unavailable; screen-off playback depends on OS policy")
         else:self.release_suspend()
+        if self.native_media:self.native_media.inhibit(playing and self.keep_awake)
     def visibility(self):
         if not self.win or not self.engine: return
         on=self.win.get_visible() and self.win.get_mapped() and self.win.is_active() and not self.session_locked and self.status=="Playing" and self.wants_play
         fullscreen=bool(self.studio and self.studio.opened)
-        lease=self.lock_visual.active(self.lock_visual_enabled,self.status=="Playing" and self.wants_play)
+        lease=LINUX and self.lock_visual.active(self.lock_visual_enabled,self.status=="Playing" and self.wants_play)
         pcm=bool((on and fullscreen) or lease)
         visual=bool((on and self.visual_mode!="Off") or pcm)
         if (visual,pcm)!=(self.visual_active,self.pcm_active):
@@ -331,6 +360,7 @@ class Amp(Gtk.Application):
         if hasattr(self,"feedback"):self.feedback.set_text(s)
     def changed(self):
         if self.mpris:self.mpris.changed()
+        if self.native_media:self.native_media.changed()
         if self.studio:self.studio.update()
     def save(self):
         data={**self.cfg,"queue":self.q.items,"visual_mode":self.visual_mode,"studio_preset":self.studio_preset,"studio_autohide":self.studio_autohide,"lock_visual_enabled":self.lock_visual_enabled,"keep_awake_playing":self.keep_awake,"volume":self.volume,"shuffle":self.q.shuffle,"repeat":self.q.repeat,"balance":self.balance.get_value(),"eq_on":self.eq_on.get_active(),"preamp":self.eqsliders[0].get_value(),"gains":[s.get_value() for s in self.eqsliders[1:]]}
@@ -510,5 +540,13 @@ class Amp(Gtk.Application):
                 l=text(" – ".join(x for x in (a,t) if x));l.set_xalign(0);l.set_ellipsize(Pango.EllipsizeMode.END);listbox.append(l)
         entry.connect("search-changed",update);listbox.connect("row-activated",lambda _,r:(self.add_paths([rows[r.get_index()][0]],True),w.close()))
         update();w.present()
-def main():return Amp().run(sys.argv)
+def main():
+    if LINUX:return Amp().run(sys.argv)
+    from .instance import DesktopLock
+    try:lock=DesktopLock(HOME)
+    except OSError:
+        print("Nuxel Amp is already running or its data directory is unavailable.",file=sys.stderr)
+        return 2
+    try:return Amp().run(sys.argv)
+    finally:lock.close()
 if __name__=="__main__":sys.exit(main())

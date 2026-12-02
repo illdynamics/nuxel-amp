@@ -1,40 +1,32 @@
-# Nuxel Amp v0.2.5 — build and verification report
+# Nuxel Amp v0.2.7 — build report
 
-## Scope
-Exact available v0.2.4 GitHub-ready source was used as the base. Six original
-CPU-rendered vector presets were added: Event Horizon, Cyber Grid, Quantum
-Bloom, Gravity Well, Acid Kaleidoscope and Pulse Nebula. All eight prior Studio
-presets remain unchanged and retain their indices; five compact modes and Off
-remain. Playback/DSP pipeline, session lifetime, volume, library, title-bar
-behavior and settings were not changed. The new presets are not MilkDrop,
-projectM or AVS compatibility. No external preset assets or GPU dependency.
+Base: supplied v0.2.6 GitHub-ready ZIP, not the live repository. Merge live-only
+changes first. All 14 Studio presets, compact visualizer, GStreamer engine,
+MPRIS and Nuxel companion patch preserved. Linux startup does not load native
+Windows/macOS bridges. Desktop native source adds SMTC (C++/WinRT HWND interop),
+Now Playing (Objective-C++ MediaPlayer), bounded command queue, track metadata
+and timeline, idle sleep prevention (Windows ES_SYSTEM_REQUIRED / macOS IOPM),
+and per-user data lock. Secondary launch is rejected; activation forwarding
+and file associations are still pending. Native bridges are candidate source,
+not compiled or verified in this environment. Native application startup can
+continue if a bridge fails; native CI probes deliberately require it.
 
-## Validation
-- 30/30 Python unittest tests passed, including existing regression tests,
-  preserved preset indices, input reaction, finite geometry, bounded point
-  counts, silence and full-scale inputs.
-- Real Cairo rendering of all 14 presets at 420x760 and 960x540 with generated
-  deterministic audio signals: 28 PNGs. Reproduce using tools/render_studio_previews.py.
-- Node syntax check of updated lock-screen renderer passed.
-- The original archive's CSS and credential gesture context differed from the
-  previous patch. Fresh patch rebased onto the supplied Nuxel source while
-  preserving credential logic; tested git apply and exact resulting content.
-  Incremental 024-to-025 patch tested against a correspondingly rebased 024
-  baseline; both paths produced identical files. Existing user branches may differ.
-- Version, RPM spec, portable builder, native manifest, AppStream, README,
-  CHANGELOG and lock-screen integration documentation updated.
+Added Windows and dual-architecture macOS CI, installed EXE/MSI/DMG/PKG probes,
+version-checked draft release assembly and agent validation prompt. Existing
+Fedora workflow retains conventional rpmbuild and adds reusable invocation.
+All workflow/installer scripts require actual execution. No native EXE/MSI,
+DMG/PKG, signed builds or Apple notarization produced here. No Windows/macOS
+SDK, native runner access or signing credentials in this environment. No live
+GitHub repository changes made. No claim of complete cross-platform support.
 
-## Limits
-The v0.2.5 RPM and SRPM are built by the GitHub Actions workflow
-(`.github/workflows/rpm.yml`) on Fedora 43 rather than with a local Podman
-container. No GTK/GStreamer live session, physical install or device check was
-performed. No CPU/battery benchmark on the phone. New compact lock-screen
-rendering is a simplified representation and requires updated shell companion;
-installing the application RPM alone cannot modify the lock screen. Old host
-builds reject unknown visualizer IDs but standard MPRIS controls are
-independent. Same-user bus opt-in remains as in 0.2.4. No authentication or
-routing policy changes. Portable RPM unsigned; the GitHub workflow provides the
-conventional Fedora build and runtime test gate.
+Validation: 42 Python unit tests passed (including 4 new native bridge logic and
+file lock tests); Python syntax, shell syntax, XML/YAML parsing; native C++ and
+Objective-C++ sources not compiled. RPM built with existing portable builder,
+not conventional rpmbuild; 41/41 entries independently extracted with libarchive and matched byte-for-byte; RPM header and compressed/uncompressed payload SHA256 verified.
+Actual DNF install, GTK/GStreamer runtime, native audio, hardware media keys,
+physical Nuxel screen-off and lock-screen validation remain pending.
 
-- Portable RPM verified independently with libarchive: 37 entries
-  matched byte-for-byte and mode-for-mode; header and payload digests passed.
+The requested native installers can only be delivered after native workflow
+execution. Public distribution also needs dependency/license review, actual
+platform compatibility and signing. Flatpak, signed .nuxel, Rust migration,
+advanced library features and other historical roadmap items not completed.

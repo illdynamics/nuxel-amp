@@ -1,4 +1,5 @@
 import tempfile,unittest,sqlite3
+from contextlib import closing
 from pathlib import Path
 from nuxelamp.model import Library
 from nuxelamp.interruption import Interruption
@@ -28,7 +29,7 @@ class FtsTests(unittest.TestCase):
     def test_migration(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"old.sqlite"
-            with sqlite3.connect(p) as db:
+            with closing(sqlite3.connect(p)) as db, db:
                 db.execute("CREATE TABLE track(uri TEXT PRIMARY KEY,title TEXT NOT NULL,artist TEXT DEFAULT '',album TEXT DEFAULT '',duration INTEGER DEFAULT 0)")
                 db.execute("INSERT INTO track VALUES('file:///old.mp3','Old title','Old artist','Old album',40)")
             lib=Library(p);self.assertTrue(lib.fts)
@@ -39,9 +40,9 @@ class FtsTests(unittest.TestCase):
             self.assertEqual(Library(p).search("new")[0][1],"New title")
     def test_20k(self):
         with tempfile.TemporaryDirectory() as d:
-            lib=Library(Path(d)/"library.sqlite"); tracks=[f"file:///track{i:05}.mp3" for i in range(20000)]
+            lib=Library(Path(d)/"library.sqlite"); tracks=[(Path(d)/f"track{i:05}.mp3").as_uri() for i in range(20000)]
             lib.add(tracks);self.assertEqual(len(lib.details(tracks)),20000)
             self.assertEqual(lib.search("track19999")[0][0],tracks[-1])
             lib.add(tracks)
-            with sqlite3.connect(lib.path) as db:self.assertEqual(db.execute("SELECT COUNT(*) FROM track").fetchone()[0],20000)
+            with closing(sqlite3.connect(lib.path)) as db, db:self.assertEqual(db.execute("SELECT COUNT(*) FROM track").fetchone()[0],20000)
 if __name__=="__main__":unittest.main()

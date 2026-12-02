@@ -1,16 +1,42 @@
 import os, random, sqlite3, tempfile
 from contextlib import contextmanager
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.parse import urlparse, unquote
+import re
 
 EXTENSIONS = {".mp3",".flac",".ogg",".oga",".opus",".wav",".m4a",".aac",".aiff",".aif",".wma",".ape",".mp4",".mka",".wv",".mp2"}
-def local_path(value):
+def path_value(value, windows=False):
+    """Decode local paths and file URIs without mistaking drive letters for schemes.
+
+    Remote URI schemes and file:// servers are intentionally not supported.
+    Raw Windows UNC/device paths are rejected by the same local-only policy.
+    """
+    value = os.fspath(value)
+    if not isinstance(value, str):
+        raise ValueError("Expected a text path")
+    if windows:
+        if value.startswith(("\\\\", "//")):
+            raise ValueError("Network/device paths are not enabled")
+        if re.match(r"^[A-Za-z]:", value):
+            if not PureWindowsPath(value).is_absolute():
+                raise ValueError("Drive-relative paths are ambiguous")
+            return value
     p = urlparse(value)
-    if p.scheme == "file" and p.netloc in ("", "localhost"):
-        return Path(unquote(p.path))
+    if p.scheme.lower() == "file" and p.netloc.lower() in ("", "localhost"):
+        if p.query or p.fragment:
+            raise ValueError("Unexpected query or fragment in file URI")
+        decoded = unquote(p.path)
+        if windows:
+            if re.match(r"^/[A-Za-z]:/", decoded):
+                decoded = decoded[1:]
+            if not PureWindowsPath(decoded).is_absolute() or decoded.startswith(("\\\\", "//")):
+                raise ValueError("Expected a local absolute Windows file URI")
+        return decoded
     if not p.scheme:
-        return Path(value).expanduser()
+        return value
     raise ValueError("Only local audio is enabled in this release")
+def local_path(value):
+    return Path(path_value(value, os.name == 'nt')).expanduser()
 def uri(value):
     return local_path(value).resolve().as_uri()
 def label(value):

@@ -16,9 +16,9 @@ class ModelTests(unittest.TestCase):
     def test_playlist_library_scan(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d); a=p/"é song.wav"; a.touch(); (p/"other.txt").touch()
-            tracks=list(scan(p));self.assertEqual(tracks,[a.as_uri()])
+            tracks=list(scan(p));self.assertEqual(tracks,[a.resolve().as_uri()])  # /private on macOS
             m=p/"a.m3u8";playlist_write(m,tracks);self.assertEqual(playlist_read(m),tracks)
-            m.write_text("#EXTM3U\né song.wav\nhttps://example.com/a\n");self.assertEqual(playlist_read(m),tracks)
+            m.write_text("#EXTM3U\né song.wav\nhttps://example.com/a\n",encoding="utf-8");self.assertEqual(playlist_read(m),tracks)
             db=Library(p/"library.sqlite");db.add(tracks);db.add(tracks)
             self.assertEqual(len(db.search()),1);db.metadata(tracks[0],"Hello","Artist","Album",12)
             self.assertEqual(db.search("artist")[0][1:5],("Hello","Artist","Album",12))

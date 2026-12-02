@@ -1,0 +1,80 @@
+# Nuxel Amp v0.2.7 — autonomous native release validation task
+
+You are working in the owner's real Nuxel Amp repository after extracting the
+v0.2.7 source archive. Build and verify actual installers for all three OSes.
+Do not overwrite live-only changes; inspect git status/diff and integrate safely.
+Do not claim that existing recipes prove a native build. No new version bump
+without owner approval; all versioned release artifacts must be 0.2.7.
+
+## Source and CI
+Read README, CHANGELOG, BUILD-REPORT, packaging/desktop/README, all three
+workflows and the native bridge sources. Existing `.github/workflows/rpm.yml`,
+`desktop.yml`, `release.yml` are candidate implementation, not verified native
+runs. Review and fix action versions, runner labels, conda-forge platform
+availability, SDK and installer tooling, dependency collection and shell
+activation. Pin dependencies once the solve is working; store exact lockfiles
+and SBOM/redistributable notices. Avoid introducing browser/Android runtimes or
+rewriting the player. Preserve existing Linux behavior and all 14 Studio presets.
+
+## Windows x64
+- Use a native Windows 10/11-compatible x64 build runner, MSVC and Windows SDK
+  C++/WinRT. Compile packaging/desktop/native/windows.cpp, verify DLL bitness,
+  exported ABI and dependency load. Test SMTC registration with the GTK HWND;
+  confirm media flyout metadata, state, play/pause, next/previous, seek and cleanup.
+  Test actual physical media keys and hardware audio on a suitable Windows host.
+- Build PyInstaller onedir bundle using the conda environment; check GTK4,
+  typelib, GLib/GIO, Cairo, GStreamer plugin scanner, codecs and DLL relocation.
+  No end-user conda or dev environment required. Ensure scanner executable and
+  plugin search paths are self-contained; exercise MP3, WAV, FLAC, Ogg, AAC where
+  licensed/available. Validate WASAPI/native sink and output device changes.
+- Build EXE installer via Inno and MSI via WiX. Install and uninstall each on
+  a disposable runner using verify-install.ps1, then clean Windows VM without
+  development software. Test upgrade, uninstall, data retention and document
+  EXE/MSI switching limitations. Test native idle sleep inhibition release.
+- Complete file association and authenticated per-user activation forwarding
+  if requested; never allow arbitrary external commands or overwrite the user's
+  library. Current desktop lock rejects secondary launches, not forwards.
+
+## macOS (native Apple Silicon and Intel)
+- Use macOS-15 arm64 and macOS-15-intel or supported native runners, verify actual
+  architecture. Compile packaging/desktop/native/macos.mm with Foundation,
+  MediaPlayer and IOKit. Verify dylib architecture, exported functions and signing.
+  Confirm Now Playing eligibility, metadata, transport events, cleanup and native
+  idle sleep assertion lifecycle on interactive macOS hosts. The GTK/GStreamer
+  pipeline is not AVPlayer; validate actual OS integration, do not infer it from
+  successful API calls. Fix as necessary without duplicating playback.
+- Build, relocate and verify frozen .app on each architecture. Inspect otool
+  dependency paths, plugin scanner, typelibs, GStreamer codecs and app bundle
+  signatures. Test CoreAudio output on real hardware. Build DMG/PKG and use
+  verify-install.sh on disposable runners. Install/run on clean Macs. Confirm
+  minimum macOS versions, file handling, upgrade and preserved user data.
+- Owner credentials required for Developer ID signing/notarization. Do not invent
+  credentials or disable Gatekeeper. For a public release, sign nested code and
+  app, sign installer, notarize and staple; verify Gatekeeper assessment.
+
+## Fedora and Nuxel
+- Run original unit/runtime tests with real GTK/GStreamer, conventional Fedora
+  43 rpmbuild, RPM integrity checks, install and launch on clean Fedora.
+- Test S10+ audio, phone calls, screen-off, lockscreen controls, Studio presets
+  and battery performance. Apply OS companion only via Nuxel's own reviewed
+  build/update workflow; never alter authentication or audio policy silently.
+- Verify exact current call-state ABI before enabling telephony adapter. Native
+  .nuxel/Flatpak distribution and Rust migration are separate unfinished work.
+
+## Release gates
+Run all workflows, inspect real logs, fix errors, rerun until green or record a
+specific external blocker. No fake artifacts, skipped tests or success labels
+for source-only builds. On tag v0.2.7 the gated draft workflow expects:
+- nuxel-amp-0.2.7-windows-x64-setup.exe and .msi (MSI omits -setup)
+- nuxel-amp-0.2.7-macos-arm64.dmg and .pkg
+- nuxel-amp-0.2.7-macos-x86_64.dmg and .pkg
+- Fedora noarch RPM and SRPM (release may include .fc43)
+- SHA256SUMS.txt, dependency manifests, test logs and actual release evidence.
+Use branch builds first. Create the tag only once reviewed; do not delete or
+force-move existing tags or publish without authorization. The included release
+workflow makes an unsigned prerelease draft, not a public release. Signing,
+notarization, redistribution obligations and physical tests must be reported
+separately. If CI has no interactive session, use a suitable authorized native
+runner instead of disabling the runtime gate. Report exactly what succeeded,
+what failed, files changed and remaining blockers. Update documentation and
+compatibility matrix with measured results rather than estimates.

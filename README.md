@@ -2,22 +2,22 @@
   <img src="assets/org.nuxel.Amp.png" alt="Nuxel Amp logo" width="192">
 </p>
 
-# Nuxel Amp v0.2.5 — Developer preview
+# Nuxel Amp v0.2.7 — Cross-platform developer preview
 
-Native GTK4 classic-cyan audio player for Nuxel and Fedora. This preview
+Native GTK4 classic-cyan audio player for Nuxel and Fedora, with Windows and macOS port sources. This preview
 retains Python/PyGObject with native GTK/GStreamer; Rust migration is
 **not completed** because this build environment has no Rust toolchain.
 There is no PWA/browser runtime or Android userspace dependency.
 
 ## Install / upgrade
 ```
-sudo dnf install ./nuxel-amp-0.2.5-1.noarch.rpm
+sudo dnf install ./nuxel-amp-0.2.7-1.noarch.rpm
 nuxel-amp
 ```
 Unsigned, architecture-independent development RPM. Fedora's normal
 dependency resolution is needed. GTK/GStreamer runtime and actual RPM
 installation have not been tested in this build environment. The project
-owner reported v0.2.0 working on Nuxel; v0.2.5 still needs a device check. Run as the
+owner reported v0.2.0 working on Nuxel; v0.2.7 still needs a device check. Run as the
 graphical user, not root. Quit the old player before upgrading.
 
 Nuxel only: optional launcher registration:
@@ -28,6 +28,32 @@ sudo python3 /usr/share/nuxel-amp/register-nuxel-launcher.py --apply
 Only apply if dry run identifies the expected launcher registry. This does
 not modify the security registry or audio policy. If the previous release
 was registered, the existing registration remains usable.
+
+## v0.2.7 — Native desktop integration and release CI
+
+- Windows SMTC and macOS Now Playing native bridge sources publish track,
+  status and position and queue transport commands for the GTK main thread.
+- Optional native system-idle sleep prevention while playing; display sleep
+  is not inhibited. Linux MPRIS and existing suspend policy remain intact.
+- Desktop per-user file lock prevents concurrent writes; forwarding files to
+  an existing instance and file associations remain pending.
+- All fourteen Studio presets, five compact modes, DSP, library and Nuxel
+  lock-screen companion remain unchanged. No browser runtime.
+- GitHub Actions now includes Windows x64, macOS arm64/Intel, Fedora RPM and
+  tag-triggered draft release assembly with installer smoke checks and checksums.
+
+| Platform | Target delivery | Verification |
+| --- | --- | --- |
+| Fedora / Nuxel | noarch RPM | portable RPM produced; installation pending |
+| Windows x64 | EXE and MSI | native bridge and workflow source; native execution pending |
+| macOS arm64 / x86-64 | DMG and PKG | native bridge and workflow source; native execution pending |
+
+See [desktop build and installation guide](packaging/desktop/README.md) and
+[CI implementation prompt](docs/BUILD-DESKTOP-WORKFLOWS.md). Native installers
+are **not included**; the Linux build host lacks Windows and Apple SDKs and
+cannot execute native tests. Signing requires owner credentials. Native media
+keys, OS Now Playing visibility, actual audio sinks, physical sleep behavior and
+clean-machine verification must be checked before claiming production support.
 
 ## v0.2.5 — Beyond the Vortex
 - Six additional original fullscreen presets: **Event Horizon**, **Cyber Grid**,
@@ -143,20 +169,20 @@ python3 -m unittest discover -s tests -v
 Build conventional unsigned RPM on Fedora using the included spec:
 ```
 mkdir -p ~/rpmbuild/{SOURCES,SPECS}
-cp nuxel-amp-0.2.5.tar.gz ~/rpmbuild/SOURCES/
+cp nuxel-amp-0.2.7.tar.gz ~/rpmbuild/SOURCES/
 cp packaging/nuxel-amp.spec ~/rpmbuild/SPECS/
 rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
 ```
 Install the required build dependencies on Fedora first.
 
 ## GitHub Actions
-Push this source tree (including `.github/workflows/rpm.yml`) to the repository.
+Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; tag `v0.2.7` invokes the release matrix and creates an unsigned prerelease draft only if every required job and artifact gate passes.
 The Fedora 43 workflow runs unit tests and a new Xvfb/private-session-D-Bus GTK/GStreamer smoke test, validates the desktop file, builds the
 noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
 **Actions → Build Fedora RPM → Artifacts**. The Fedora build may include the
 `.fc43` release suffix; install the actual downloaded binary RPM filename.
 
-## Still open
+## Still open (all releases)
 Rust/Cargo/Meson conversion, exact visual comparison, runtime GTK smoke test,
 actual GStreamer playback/codec checks, Nuxel call ABI, physical phone tests,
 screen-off/suspend behavior, custom Nuxel lock-screen patch compilation/deployment, performance measurements, album artwork cache,

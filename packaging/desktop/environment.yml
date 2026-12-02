@@ -1,0 +1,17 @@
+name: nuxel-amp-build
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - gtk4>=4.16
+  - pygobject
+  - pycairo
+  - gstreamer>=1.24
+  - gst-plugins-base
+  - gst-plugins-good
+  - gst-plugins-bad
+  - gst-plugins-ugly
+  - gst-libav
+  - pyinstaller>=6.16,<7
+  - pillow

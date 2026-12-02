@@ -1,0 +1,97 @@
+# Windows and macOS build guide — 0.2.7
+
+**Status: source port and candidate packaging recipes. No native desktop binary
+has been built or smoke-tested yet.** The current environment is Linux and lacks
+Windows and Apple SDKs/tools. The Fedora workflow remains, with reusable invocation added. The new native workflows must be executed and corrected on their target runners.
+
+## Common source
+
+One application (`nuxelamp/`) and one version (`nuxelamp/__init__.py`). No fork or
+web runtime. GTK4 uses its Win32/Quartz backends, GStreamer selects available
+system audio sinks (WASAPI/CoreAudio where available). Do not require PipeWire,
+D-Bus, the Nuxel bridge, or the Nuxel companion patch on these platforms.
+
+Conda-forge has platform builds of GTK4, PyGObject, GStreamer and plugin sets.
+Use Miniforge/conda on the build machine, not on end-user systems. The supplied
+`environment.yml` is an initial solver input, not a tested lockfile. Resolve and
+record exact dependencies on each architecture; verify codec plugin availability.
+References: https://pygobject.gnome.org/getting_started.html ;
+https://pyinstaller.org/en/stable/hooks-config.html ;
+https://anaconda.org/conda-forge/gtk4 ;
+https://anaconda.org/conda-forge/pygobject ;
+https://anaconda.org/conda-forge/gstreamer .
+
+From repository root, with the native conda installation:
+
+```
+conda env create -f packaging/desktop/environment.yml
+conda activate nuxel-amp-build
+python -m unittest discover -s tests -v
+python -m nuxelamp.app
+```
+
+GTK4 and GStreamer are required even for source-mode startup. Source mode may
+need a configured native GI/GStreamer search path for the chosen environment.
+The frozen PyInstaller build should collect all installed GStreamer plugins and
+GTK4 typelibs through GI hooks; verify this with the frozen executable rather than
+assuming that the build alone proves it. If needed, add native hook paths for
+plugin scanner, typelibs, GTK resources, and shared libraries. Do not copy entire
+build-tool environments into installers. Include all redistributable notices and
+corresponding source/license obligations for bundled dependencies before release.
+
+## Windows (x86-64, Windows 10/11 target)
+
+Install Inno Setup 6 (ISCC), WiX CLI 5+, Visual Studio C++ build tools and Windows SDK with C++/WinRT headers. Run in an x64 MSVC developer environment. From the
+activated conda environment, in PowerShell:
+
+```
+powershell -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' -Wix wix.exe
+```
+
+Outputs if the build succeeds:
+- `dist/Nuxel Amp/Nuxel Amp.exe` plus its `_internal` runtime (not a standalone single-file executable).
+- `artifacts/nuxel-amp-0.2.7-windows-x64-setup.exe` (Inno installer).
+- `artifacts/nuxel-amp-0.2.7-windows-x64.msi` (WiX installer).
+
+Choose one installer type, not both; until cross-installer upgrade handling is
+implemented, uninstall the other type first. Both install per-machine and require
+administration at install time, not runtime. Application settings are under
+`%LOCALAPPDATA%\Nuxel Amp`. Uninstall should not delete user playlists/settings.
+Authenticode signing is not configured. Test on a clean Windows machine without
+Conda/GTK/GStreamer or developer tools installed before publication.
+
+## macOS (separate arm64 and Intel builds)
+
+Use native Apple Silicon or Intel runners and Xcode command line tools. Build
+from each matching activated native conda environment:
+
+```
+bash packaging/macos/build.sh
+```
+
+Outputs if the build succeeds:
+- `dist/Nuxel Amp.app` (native bundle; keep contents intact).
+- `artifacts/nuxel-amp-0.2.7-macos-<arch>.dmg` (drag app to Applications).
+- `artifacts/nuxel-amp-0.2.7-macos-<arch>.pkg` (installs to /Applications).
+
+The app stores user data in `~/Library/Application Support/Nuxel Amp`. The build
+script verifies ad-hoc app signing, not Developer ID or notarization. Public
+release requires signing nested code, signing PKG, notarizing and stapling as
+appropriate, with owner-provided Apple credentials. Do not instruct users to
+turn off Gatekeeper. Do not claim compatibility with older macOS releases until
+build dependency deployment targets and actual runtime are tested.
+
+## Features and lifecycle
+
+- Shared playback, EQ, stereo balance, playlist, metadata scan and 14 Studio presets.
+- Native desktop title bar on Windows/macOS only. Minimize keeps playback alive;
+  closing quits, preventing a hidden process that cannot be raised via MPRIS.
+- Focused media-key handling where GTK delivers the key event; Windows SMTC and macOS Now Playing native bridges are implemented in source, pending compilation and OS-level validation. Playback-only idle sleep prevention uses the native APIs. Per-user locking prevents concurrent writers; file associations and forwarding to an existing instance remain pending.
+- Linux retains existing MPRIS and optional Nuxel OS companion, unchanged presets.
+- Desktop data are separate from Linux and there is no cross-OS library sync.
+- `--self-test REPORT` on the frozen executable runs the isolated WAV/GTK/spectrum/
+  waveform/Studio lifecycle probe with a fake sink. It does not prove actual speaker
+  playback, MP3/AAC/FLAC decoder support, install/uninstall, signing or native media keys.
+- Multiple desktop instances using the same data directory are rejected; forwarding activation remains pending.
+- CI installs and probes each installer independently with build environment paths removed. These are candidate gates, not evidence that native tests passed.
+- The tag workflow creates a draft prerelease only; signing and public publication require release-owner review.

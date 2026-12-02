@@ -1,8 +1,19 @@
-.DS_Store
-*.rpm
-*.tar.gz
-*.pyc
 __pycache__/
-dist/
-*.egg-info/
+*.py[cod]
+artifacts/
+*.rpm
+
+/dist/
+/build/
+/.conda/
+*.msi
+*.dmg
+*.pkg
+/native/
+*.obj
+*.lib
+*.exp
+
+# Local tool/agent state (not part of the release)
 .codeseeq/
+.DS_Store

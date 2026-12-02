@@ -1,0 +1,17 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Nuxel Amp" Manufacturer="Nuxel" Version="$(var.Version)" UpgradeCode="B9449E4D-10CD-49D7-90C1-FA9F4D3D7E40" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer Nuxel Amp version is installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="Nuxel Amp" /></StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder"><Directory Id="AmpMenu" Name="Nuxel Amp" /></StandardDirectory>
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.BundleDir)\**" />
+    </ComponentGroup>
+    <Component Id="AppShortcut" Directory="AmpMenu" Guid="*">
+      <Shortcut Id="StartAmp" Name="Nuxel Amp" Target="[INSTALLFOLDER]Nuxel Amp.exe" WorkingDirectory="INSTALLFOLDER" />
+      <RemoveFolder Id="RemoveAmpMenu" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="Software\Nuxel\Amp" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+    <Feature Id="Main" Title="Nuxel Amp" Level="1"><ComponentGroupRef Id="AppFiles" /><ComponentRef Id="AppShortcut" /></Feature>
+  </Package>
+</Wix>

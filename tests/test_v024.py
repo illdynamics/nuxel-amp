@@ -23,7 +23,7 @@ class StudioTests(unittest.TestCase):
         a,b=encode([0,.5,1],[-1,0,1]);self.assertEqual(a,[0,128,255]);self.assertEqual(b,[0,128,255])
     def test_preset_ids_match_shell(self):
         p=Path(__file__).resolve().parents[1]/'packaging/nuxel/lockscreen/nuxel-amp-lockscreen.patch'
-        self.assertIn(', '.join('"'+v+'"' for v in PRESETS),p.read_text())
+        self.assertIn(', '.join('"'+v+'"' for v in PRESETS),p.read_text(encoding="utf-8"))
     def test_version(self):
         from nuxelamp import __version__
-        self.assertEqual(__version__,'0.2.5')
+        self.assertEqual(__version__,'0.2.7')
