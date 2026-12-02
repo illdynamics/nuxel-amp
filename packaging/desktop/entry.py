@@ -39,6 +39,9 @@ def main():
             return 2
         report=Path(sys.argv[2]).absolute()
         try:
+            report.write_text('RUNNING: starting frozen self-test\n',encoding='utf-8')
+            def progress(stage):
+                report.write_text('RUNNING: '+stage+'\n',encoding='utf-8')
             with tempfile.TemporaryDirectory() as temp:
                 os.environ['NUXEL_AMP_DATA_DIR']=temp
                 os.environ['GSETTINGS_BACKEND']='memory'
@@ -48,7 +51,7 @@ def main():
                 os.environ['GST_REGISTRY']=str(Path(temp)/'gst_plugins_cache.bin')
                 os.environ['GST_REGISTRY_UPDATE']='yes'
                 from nuxelamp.desktop_probe import run
-                result=run()
+                result=run(progress)
             report.write_text(
                 'PASS: GTK4, WAV playback, EQ, PCM waveform, 14 presets, desktop lifecycle, native media publication\n'
                 f'evidence: pcm_frames={result["pcm_frames"]} spectrum_messages={result["spectrum_messages"]}\n',

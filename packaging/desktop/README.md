@@ -1,8 +1,6 @@
 # Windows and macOS build guide — 0.2.7
 
-**Status: source port and candidate packaging recipes. No native desktop binary
-has been built or smoke-tested yet.** The current environment is Linux and lacks
-Windows and Apple SDKs/tools. The Fedora workflow remains, with reusable invocation added. The new native workflows must be executed and corrected on their target runners.
+**Status: native GitHub Actions validation in progress.** Fedora CI passed on 5cb10d5; the desktop build reached frozen application probes, but the latest complete desktop run failed. All four platform jobs now share one workflow. No public signing or hardware validation is claimed.
 
 ## Common source
 

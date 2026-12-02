@@ -5,7 +5,10 @@
 - Add native sleep prevention and per-user desktop data lock.
 - Add native Actions matrix, installed-bundle probes and gated draft releases.
 - Preserve Linux engine, Nuxel integration and all 14 Studio presets.
-- Native compilation, signing, installer creation and hardware testing remain unverified.
+- Fedora native CI passed on 5cb10d5; desktop runtime gates remain in validation.
+- Consolidate Fedora, Windows x64 and both macOS architectures into one Actions run; tag-only draft assembly remains gated.
+- Fix desktop smoke playback pacing and PCM sampling; retain real waveform assertion and installer gates.
+- Developer ID/Authenticode signing and physical hardware testing remain pending.
 
 ## 0.2.6 — 2026-12-02
 - Add Windows and macOS desktop portability boundary and frozen app entry point.

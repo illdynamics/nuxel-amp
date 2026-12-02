@@ -44,9 +44,9 @@ was registered, the existing registration remains usable.
 
 | Platform | Target delivery | Verification |
 | --- | --- | --- |
-| Fedora / Nuxel | noarch RPM | portable RPM produced; installation pending |
-| Windows x64 | EXE and MSI | native bridge and workflow source; native execution pending |
-| macOS arm64 / x86-64 | DMG and PKG | native bridge and workflow source; native execution pending |
+| Fedora / Nuxel | noarch RPM | native Fedora CI passed on 5cb10d5; physical installation pending |
+| Windows x64 | EXE and MSI | native compilation/build attempted; runtime gate failing |
+| macOS arm64 / x86-64 | DMG and PKG | native compilation/build attempted; PCM gate failing |
 
 See [desktop build and installation guide](packaging/desktop/README.md) and
 [CI implementation prompt](docs/BUILD-DESKTOP-WORKFLOWS.md). Native installers
@@ -179,7 +179,7 @@ Install the required build dependencies on Fedora first.
 Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; tag `v0.2.7` invokes the release matrix and creates an unsigned prerelease draft only if every required job and artifact gate passes.
 The Fedora 43 workflow runs unit tests and a new Xvfb/private-session-D-Bus GTK/GStreamer smoke test, validates the desktop file, builds the
 noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
-**Actions → Build Fedora RPM → Artifacts**. The Fedora build may include the
+**Actions → Build Nuxel Amp — Linux, Windows and macOS → Artifacts**. The Fedora build may include the
 `.fc43` release suffix; install the actual downloaded binary RPM filename.
 
 ## Still open (all releases)

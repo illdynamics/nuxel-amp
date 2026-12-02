@@ -18,8 +18,8 @@ $Out = (New-Item -ItemType Directory -Force artifacts).FullName
 $Report = Join-Path $Out 'windows-smoke.txt'
 Remove-Item $Report -ErrorAction SilentlyContinue
 $Proc = Start-Process -FilePath (Join-Path $Bundle 'Nuxel Amp.exe') -ArgumentList @('--self-test', ('"'+$Report+'"')) -PassThru
-if (-not $Proc.WaitForExit(90000)) { $Proc.Kill(); throw 'Desktop smoke timed out' }
-if ($Proc.ExitCode -ne 0 -or -not (Test-Path $Report) -or -not ((Get-Content $Report -Raw).StartsWith('PASS:'))) { throw 'Frozen desktop smoke failed' }
+if (-not $Proc.WaitForExit(600000)) { $Proc.Kill(); if (Test-Path $Report) { Get-Content $Report }; throw 'Desktop smoke timed out' }
+if ($Proc.ExitCode -ne 0 -or -not (Test-Path $Report) -or -not ((Get-Content $Report -Raw).StartsWith('PASS:'))) { if (Test-Path $Report) { Get-Content $Report }; throw 'Frozen desktop smoke failed' }
 Run-Checked $Iscc @("/DVersion=$Version", "/DBundleDir=$Bundle", "/DOutDir=$Out", 'packaging/windows/nuxel-amp.iss')
 Run-Checked $Wix @('build','-arch','x64', '-d', "Version=$Version", '-d', "BundleDir=$Bundle", '-o', (Join-Path $Out "nuxel-amp-$Version-windows-x64.msi"), 'packaging/windows/nuxel-amp.wxs')
 Get-ChildItem $Out -File | Where-Object Extension -in '.exe','.msi' | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(),$_.Name } | Set-Content (Join-Path $Out 'SHA256SUMS-windows.txt') -Encoding ascii

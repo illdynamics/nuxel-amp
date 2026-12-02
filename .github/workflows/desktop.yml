@@ -1,14 +1,46 @@
-name: Build native desktop installers
+name: Build Nuxel Amp — Linux, Windows and macOS
 on:
   push:
     branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
   workflow_call:
 permissions:
   contents: read
 jobs:
+  rpm:
+    name: Linux Fedora 43 RPM
+    runs-on: ubuntu-latest
+    container: fedora:43
+    steps:
+      - name: Install build tools
+        run: dnf -y install git tar gzip rpm-build python3 desktop-file-utils python3-gobject python3-gstreamer1 gtk4 gstreamer1-plugins-base gstreamer1-plugins-good xorg-x11-server-Xvfb xauth dbus-daemon mesa-libGL mesa-libGLES mesa-libEGL mesa-dri-drivers
+      - uses: actions/checkout@v4
+      - name: Test and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 -m unittest discover -s tests -v
+          timeout 90s dbus-run-session -- xvfb-run -a python3 tests/runtime_smoke.py
+          desktop-file-validate data/org.nuxel.Amp.desktop
+          top="$HOME/rpmbuild"
+          mkdir -p "$top"/{SOURCES,SPECS,BUILD,RPMS,SRPMS}
+          version=$(awk '/^Version:/ {print $2; exit}' packaging/nuxel-amp.spec)
+          git archive --format=tar --prefix="nuxel-amp-$version/" HEAD | gzip -n > "$top/SOURCES/nuxel-amp-$version.tar.gz"
+          rpmbuild -ba --define "_topdir $top" packaging/nuxel-amp.spec
+          mkdir -p artifacts
+          cp "$top"/RPMS/noarch/*.rpm "$top"/SRPMS/*.rpm artifacts/
+          rpm -K --nosignature artifacts/*.rpm
+          (cd artifacts && sha256sum *.rpm > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuxel-amp-fedora43-rpms
+          path: artifacts/
+          if-no-files-found: error
   windows:
+    name: Windows x64
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
@@ -44,7 +76,16 @@ jobs:
           name: nuxel-amp-windows-x64
           path: artifacts/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-failure-diagnostics
+          path: |
+            artifacts/*.txt
+            artifacts/*.log
+          if-no-files-found: ignore
   macos:
+    name: macOS ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,11 +108,11 @@ jobs:
         shell: bash -el {0}
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
-          AMP_SKIP_SYSTEM_INSTALL: '1'
         run: |
           set -euo pipefail
           test "$(python -c 'import platform; print(platform.machine())')" = "$EXPECTED_ARCH"
           conda list --explicit > macos-deps.txt
+          sudo -n true # Fail clearly if native installer testing cannot run.
           bash packaging/macos/build.sh
           bash packaging/macos/verify-install.sh
           cp macos-deps.txt artifacts/
@@ -80,3 +121,29 @@ jobs:
           name: nuxel-amp-macos-${{ matrix.arch }}
           path: artifacts/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: macos-${{ matrix.arch }}-failure-diagnostics
+          path: |
+            artifacts/*.txt
+            artifacts/*.log
+          if-no-files-found: ignore
+  release:
+    needs: [rpm, windows, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: collected
+      - name: Verify release matrix and stage files
+        run: python packaging/verify-release.py collected release "$GITHUB_REF_NAME"
+      - name: Create unsigned prerelease draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $GITHUB_REF_NAME" --notes "Native CI build and installation smoke tests passed on the tagged commit. Unsigned developer preview; physical audio, media keys, OS compatibility and signing still require release-owner verification."

@@ -30,3 +30,7 @@ The requested native installers can only be delivered after native workflow
 execution. Public distribution also needs dependency/license review, actual
 platform compatibility and signing. Flatpak, signed .nuxel, Rust migration,
 advanced library features and other historical roadmap items not completed.
+
+## Live GitHub CI follow-up (2026-12-02)
+
+Branch `fix/v0.2.7-native-ci`, baseline `5cb10d5`: Fedora run 46968490288 passed. Desktop run 46968490362 failed: Windows frozen probe timed out at 90 s; both macOS probes reached end of 12 s WAV before PCM evidence. Clocked 90 s fixture, bounded phase waits, progress reporting and consolidated four-platform workflow added. The new commit requires CI verification. macOS CI now requires actual installation rather than payload-only expansion. No local builds performed for this follow-up. Public signing and physical hardware tests remain open.

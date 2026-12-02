@@ -12,7 +12,8 @@ import wave
 from pathlib import Path
 
 
-def run():
+def run(progress=lambda stage: None):
+    progress('Importing GTK/GStreamer')
     from .app import Amp, GLib, Gst, HOME, LINUX
     from .studio import PRESETS
     assert not LINUX, 'Use tests/runtime_smoke.py for Linux'
@@ -20,9 +21,9 @@ def run():
     tone.parent.mkdir(parents=True,exist_ok=True)
     with wave.open(str(tone),'wb') as f:
         f.setnchannels(1); f.setsampwidth(2); f.setframerate(16000)
-        f.writeframes(b''.join(struct.pack('<h',int(12000*math.sin(2*math.pi*440*i/16000))) for i in range(16000*12)))
+        f.writeframes(b''.join(struct.pack('<h',int(12000*math.sin(2*math.pi*440*i/16000))) for i in range(16000*90)))
     app=Amp(); errors=[]; completed=[]; spectrum=[]; gst_errors=[]; ctx=GLib.MainContext.default()
-    def until(pred,label,timeout=300):
+    def until(pred,label,timeout=30):
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
             if pred():return
@@ -37,33 +38,36 @@ def run():
             assert app.engine and app.win.get_decorated()
             assert app.mpris is None and app.session_lock is None
             assert len(PRESETS)==14
+            progress('Native bridge registration')
             until(lambda:app.native_media is not None,'native media bridge')
             sink=Gst.ElementFactory.make('fakesink'); assert sink
-            sink.set_property('sync',False); app.engine.player.set_property('audio-sink',sink)
+            sink.set_property('sync',True); app.engine.player.set_property('audio-sink',sink)
             original=app.engine.callback
             def event(kind,value):
                 if kind=='spectrum':spectrum.append(value)
                 if kind=='error':gst_errors.append(value)
-                # The unsynced fakesink can reach EOS before the PCM appsink is
-                # sampled. Hold EOS during the probe; the explicit app.stop()
-                # below still exercises the real stop path.
-                if kind=='eos':
-                    return
                 original(kind,value)
             app.engine.callback=event
+            progress('Clocked WAV playback')
             app.add_paths([str(tone)],True)
             until(lambda:app.status=='Playing','WAV decode')
             # Headless GUI has no focus, so visibility() keeps the taps off; turn
             # the real spectrum + PCM taps on after the pipeline is PLAYING.
-            app.engine.visual(True,True); app.visual_active=True; app.pcm_active=True
-            until(lambda:app.native_media.last is not None and app.native_media.last[0]==1,'native metadata publication')
+            progress('PCM waveform tap')
             waves=[]
             def grab():
+                # Reassert the diagnostic tap if a focus notification closed it.
+                # Real playback remains clocked; no EOS suppression or dummy PCM.
+                app.engine.visual(True,True)
+                app.visual_active=True; app.pcm_active=True
                 w=app.engine.waveform()
-                if w:waves.append(w)
+                if w and max(abs(v) for v in w)>.02:waves.append(w)
                 return bool(waves)
             until(grab,'PCM waveform tap')
             assert max(abs(v) for v in waves[0])>.02,'PCM waveform is silent'
+            progress('Native metadata publication')
+            until(lambda:app.native_media.last is not None and app.native_media.last[0]==1,'native metadata publication')
+            progress('Studio render and transport controls')
             app.toggle_studio(); assert app.studio.opened
             from .studio import draw as draw_preset
             import cairo
