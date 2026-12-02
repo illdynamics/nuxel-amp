@@ -66,7 +66,7 @@ def run(formats, report):
                 results[fmt] = 'SKIP: '+why; continue
             events, errors = [], []
             engine = Engine(lambda kind, value: events.append((kind, value)))
-            sink = Gst.ElementFactory.make('fakesink'); sink.set_property('sync', True)
+            sink = Gst.ElementFactory.make('fakesink'); sink.set_property('sync', False)
             engine.player.set_property('audio-sink', sink)
             engine.load(media.resolve().as_uri())
             deadline = time.monotonic()+15

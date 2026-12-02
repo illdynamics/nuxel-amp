@@ -37,7 +37,7 @@ def run():
             assert len(PRESETS)==14
             until(lambda:app.native_media is not None,'native media bridge')
             sink=Gst.ElementFactory.make('fakesink'); assert sink
-            sink.set_property('sync',True); app.engine.player.set_property('audio-sink',sink)
+            sink.set_property('sync',False); app.engine.player.set_property('audio-sink',sink)
             original=app.engine.callback
             def event(kind,value):
                 if kind=='spectrum':spectrum.append(value)

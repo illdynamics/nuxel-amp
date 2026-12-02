@@ -69,11 +69,21 @@ def stage(app, prefix, stage_dir=None):
         shutil.rmtree(gst)
     gst.mkdir()
     bin_dir = _bin_dir(prefix)
-    plugin_dir = prefix / 'lib' / 'gstreamer-1.0'
     copied = []
-    for pattern in ('*.dylib', '*.so', '*.dll'):
-        for f in sorted(plugin_dir.glob(pattern)):
-            shutil.copy2(f, gst / f.name); copied.append(f.name)
+    seen = set()
+    plugin_dirs = [prefix / 'lib' / 'gstreamer-1.0']
+    if os.name == 'nt':
+        plugin_dirs.append(prefix / 'Library' / 'lib' / 'gstreamer-1.0')
+    for plugin_dir in plugin_dirs:
+        if not plugin_dir.is_dir():
+            continue
+        for pattern in ('*.dylib', '*.so', '*.dll'):
+            for f in sorted(plugin_dir.glob(pattern)):
+                if f.name in seen:
+                    continue
+                shutil.copy2(f, gst / f.name)
+                copied.append(f.name)
+                seen.add(f.name)
     # Core GStreamer libs next to the bootloader so @rpath resolves.
     core = sorted((prefix / 'lib').glob('libgst*.dylib')) + sorted((prefix / 'lib').glob('libgst*.so*'))
     for f in core:
@@ -81,14 +91,31 @@ def stage(app, prefix, stage_dir=None):
     for f in sorted(bin_dir.glob('gst*.dll')):
         shutil.copy2(f, root / f.name)
     scanner = None
-    for c in (bin_dir / 'gst-plugin-scanner.exe', prefix / 'libexec' / 'gstreamer-1.0' / 'gst-plugin-scanner',
-              bin_dir / 'gst-plugin-scanner', prefix / 'libexec' / 'gstreamer-1.0' / 'gst-plugin-scanner'):
-        if c.exists():
-            shutil.copy2(c, root / c.name); scanner = c.name; break
+    scanner_names = ('gst-plugin-scanner.exe', 'gst-plugin-scanner')
+    scanner_dirs = [
+        bin_dir,
+        prefix / 'Library' / 'bin',
+        prefix / 'Library' / 'libexec' / 'gstreamer-1.0',
+        prefix / 'libexec' / 'gstreamer-1.0',
+    ]
+    for d in scanner_dirs:
+        for name in scanner_names:
+            c = d / name
+            if c.exists():
+                shutil.copy2(c, root / c.name)
+                scanner = c.name
+                break
+        if scanner:
+            break
     # Encoders only synthesize --codec-test fixtures from a generated tone.
-    tools = [t for t in ('gst-launch-1.0', 'gst-inspect-1.0', 'flac', 'ffmpeg') if (bin_dir / t).exists()]
-    for t in tools:
-        shutil.copy2(bin_dir / t, root / t)
+    tools = []
+    exe_suffix = '.exe' if os.name == 'nt' else ''
+    for base in ('gst-launch-1.0', 'gst-inspect-1.0', 'flac', 'ffmpeg'):
+        for cand in (bin_dir / (base + exe_suffix), bin_dir / base):
+            if cand.exists():
+                shutil.copy2(cand, root / cand.name)
+                tools.append(cand.name)
+                break
     missing = [p for p in REQUIRED if not any(p in n.lower() for n in copied)]
     version = _version(prefix)
     manifest = {'gstreamer_version': version,
