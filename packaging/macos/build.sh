@@ -17,6 +17,10 @@ DYLD_LIBRARY_PATH="$CONDA_PREFIX/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
 app="$PWD/dist/Nuxel Amp.app"
 # Relocate GStreamer and generate the registry, then re-sign the modified app.
 python packaging/desktop/pyi_gstreamer.py "$app" "$CONDA_PREFIX"
+# Normalize bundle permissions before signing and staging. The root-owned
+# installed app must remain readable/traversable by the graphical user.
+chmod -RN "$app"
+chmod -R a+rX,go-w "$app"
 # Re-seal the bundle after relocation. PyInstaller ad-hoc signs the original
 # code, but the GStreamer scanner and helper tools we just copied are unsigned;
 # re-sign every Mach-O object then the outer bundle. Ad-hoc: not a public
@@ -83,6 +87,8 @@ mkdir -p "$stage/dmg" "$stage/pkg"
 ditto "$app" "$stage/dmg/Nuxel Amp.app"
 ln -s /Applications "$stage/dmg/Applications"
 ditto "$app" "$stage/pkg/Nuxel Amp.app"
+chmod 755 "$stage/pkg" "$stage/pkg/Nuxel Amp.app"
+chmod -R a+rX,go-w "$stage/pkg/Nuxel Amp.app"
 hdiutil create -ov -format UDZO -volname 'Nuxel Amp' -srcfolder "$stage/dmg" "$out/nuxel-amp-$version-macos-$arch.dmg"
 # Disable Installer bundle relocation. A copy registered by the DMG/build
 # smoke test can otherwise redirect an apparently successful PKG install.
@@ -100,7 +106,7 @@ apps[0].update(BundleIsRelocatable=False, BundleIsVersionChecked=True,
 p.write_bytes(plistlib.dumps(components))
 PY
 cp "$stage/components.plist" "$out/macos-$arch-pkg-components.plist"
-pkgbuild --root "$stage/pkg" --component-plist "$stage/components.plist" \
+pkgbuild --root "$stage/pkg" --ownership recommended --component-plist "$stage/components.plist" \
   --install-location /Applications --identifier org.nuxel.Amp --version "$version" \
   "$out/nuxel-amp-$version-macos-$arch.pkg"
 # Prove the packaged payload contains the real application before install.

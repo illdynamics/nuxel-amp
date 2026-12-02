@@ -63,6 +63,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and verify Windows installers
         shell: pwsh
+        env:
+          AMP_SIGN_THUMBPRINT: ${{ github.ref == 'refs/heads/main' && vars.AMP_SIGN_THUMBPRINT || '' }}
         run: |
           $ErrorActionPreference = 'Stop'
           conda list -n nuxel-amp-build --explicit | Out-File -Encoding ascii windows-deps.txt
@@ -131,7 +133,7 @@ jobs:
           if-no-files-found: ignore
   release:
     needs: [rpm, windows, macos]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/tags/v0.2.7')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/tags/v0.2.8')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -141,13 +143,13 @@ jobs:
         with:
           path: collected
       - name: Verify release matrix and stage files
-        run: python packaging/verify-release.py collected release v0.2.7
+        run: python packaging/verify-release.py collected release v0.2.8
       - name: Create tag and unsigned prerelease draft after green main build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.2.7
+          tag=v0.2.8
           # Never replace an existing tag. A later main push cannot mutate this release.
           existing=$(git ls-remote --tags origin "refs/tags/$tag")
           if [ -n "$existing" ]; then
@@ -165,4 +167,4 @@ jobs:
             echo "Release already exists; no assets replaced."
             exit 0
           fi
-          gh release create "$tag" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes "Native CI build and installation smoke tests passed on the tagged commit. Unsigned developer preview; physical audio, media keys, OS compatibility and signing still require release-owner verification."
+          gh release create "$tag" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes "Native CI build and installation smoke tests passed on the tagged commit. Developer preview; consult build evidence for signing status. Physical audio, media keys, OS compatibility and trusted signing still require release-owner verification."

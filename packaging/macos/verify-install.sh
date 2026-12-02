@@ -78,5 +78,6 @@ else
     sudo -n /usr/bin/tail -n 150 /var/log/install.log > "$out/macos-$arch-install-system.log" || true
     exit 1
   fi
+  /bin/ls -led "$app" "$app/Contents" "$app/Contents/MacOS" "$app/Contents/MacOS/Nuxel Amp" | tee "$out/macos-$arch-installed-permissions.txt"
   probe "macos-$arch-pkg-installed" "$app"
 fi

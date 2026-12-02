@@ -116,6 +116,8 @@ def stage(app, prefix, stage_dir=None):
                 shutil.copy2(cand, root / cand.name)
                 tools.append(cand.name)
                 break
+    if sys.platform == "darwin" and not stage_dir:
+        relocate_macos(root,prefix,[*gst.glob("*.dylib"),*(root / t for t in tools),*([root / scanner] if scanner else [])])
     missing = [p for p in REQUIRED if not any(p in n.lower() for n in copied)]
     version = _version(prefix)
     manifest = {'gstreamer_version': version,
@@ -128,6 +130,37 @@ def stage(app, prefix, stage_dir=None):
     print(json.dumps({k: manifest[k] for k in ('scanner', 'missing_plugin_families', 'fixture_tools', 'registry')}))
     return manifest
 
+
+def relocate_macos(root,prefix,files):
+    """Resolve copied plugins' transitive conda dylibs inside the signed app."""
+    pending=list(files);seen=set();root=root.resolve();prefix=prefix.resolve();lib=prefix/'lib'
+    while pending:
+        f=Path(pending.pop()).resolve()
+        if f in seen:continue
+        if not f.is_relative_to(root):raise RuntimeError(f'Escaping bundle dependency: {f}')
+        seen.add(f)
+        output=subprocess.check_output(['otool','-L',str(f)],text=True)
+        for line in output.splitlines()[1:]:
+            dep=line.strip().split(' (compatibility version',1)[0].split(' (current version',1)[0]
+            if not dep or dep.startswith(('/usr/lib/','/System/Library/')):continue
+            if dep.startswith('@loader_path/'):
+                current=(f.parent/dep[len('@loader_path/'):]).resolve()
+                if current.is_file() and current.is_relative_to(root):
+                    pending.append(current);continue
+            name=Path(dep).name
+            dest=root/name
+            src=Path(dep) if dep.startswith('/') and Path(dep).is_relative_to(prefix) else lib/name
+            if not dest.exists():
+                if not src.is_file():raise RuntimeError(f'Unresolved Mach-O dependency {dep} in {f}')
+                shutil.copy2(src,dest)
+            target=dest.resolve()
+            if target==f:continue
+            if not target.is_relative_to(root):raise RuntimeError(f'Escaping dylib: {dest}')
+            relative=os.path.relpath(target,f.parent)
+            new='@loader_path/'+relative
+            if dep!=new:
+                subprocess.run(['install_name_tool','-change',dep,new,str(f)],check=True)
+            pending.append(target)
 
 def build_registry(root, data, prefix, bin_dir=None):
     """Scan bundled plugins once at build time into a portable registry."""
