@@ -49,7 +49,9 @@ if [ "${AMP_SKIP_SYSTEM_INSTALL:-0}" = 1 ]; then
   probe "macos-$arch-dmg" "$stage/dmg/Nuxel Amp.app"
   hdiutil detach "$stage/mount"
   pkgutil --expand-full "$out/nuxel-amp-$version-macos-$arch.pkg" "$stage/pkg"
-  probe "macos-$arch-pkg" "$stage/pkg/Payload/Applications/Nuxel Amp.app"
+  pkg_app=$(find "$stage/pkg" -type d -name 'Nuxel Amp.app' | head -1)
+  [ -n "$pkg_app" ] || { echo "PKG payload app not found under $stage/pkg"; find "$stage/pkg" -maxdepth 4 -print; exit 1; }
+  probe "macos-$arch-pkg" "$pkg_app"
 else
   test ! -e "$app"
   ditto "$stage/mount/Nuxel Amp.app" "$app"
