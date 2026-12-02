@@ -11,6 +11,7 @@ def run(progress=lambda stage: None):
     from .app import Amp, GLib, Gst, HOME, Gdk, Gio
     from .studio import PRESETS, draw
     from .native_media import dispatch
+    from .probe_audio import OutputProbe
     import cairo
     tone=Path(HOME)/'tone test é.wav'
     tone.parent.mkdir(parents=True,exist_ok=True)
@@ -27,9 +28,7 @@ def run(progress=lambda stage: None):
         assert app.mpris is None and app.session_lock is None
         assert len(PRESETS)==14
         yield 'Native bridge registration',lambda:app.native_media is not None,60
-        sink=Gst.ElementFactory.make('fakesink');assert sink
-        sink.set_property('sync',True)
-        app.engine.player.set_property('audio-sink',sink)
+        output=OutputProbe(Gst,app.engine);app.vol.set_value(1.)
         original=app.engine.callback
         def event(kind,value):
             if kind=='error':gst_errors.append(value)
@@ -37,8 +36,13 @@ def run(progress=lambda stage: None):
         app.engine.callback=event
         files=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(tone))])
         assert app.file_drop.emit('drop',files,0.,0.),'native file drop rejected'
-        assert len(app.q.items)==1
+        assert len(app.q.items)==1 and app.q.index==-1 and app.selected() is None and not app.wants_play
+        app.play()
         yield 'Clocked WAV playback',lambda:app.status=='Playing',60
+        yield 'Full-gain output PCM',output.ready,45
+        reference=output.reference();generation=app.generation;selected=app.selected()
+        assert app.file_drop.emit('drop',files,0.,0.)
+        assert len(app.q.items)==2 and app.generation==generation and app.selected()==selected and app.q.index==0
         def live(after):
             return (app.visual_frames>=after+2 and app.visual_active
                     and max(app.visual_state.levels)>.1
@@ -53,8 +57,14 @@ def run(progress=lambda stage: None):
         # Do not nest a GLib event loop inside Cocoa's fullscreen transition.
         app.toggle_fullscreen()
         yield 'Native fullscreen entered',lambda:app.win.is_fullscreen() and app.studio.canvas.get_mapped(),60
-        before=app.visual_frames
-        yield 'Live Studio PCM in fullscreen',lambda:live(before),45
+        before=app.visual_frames;drawn=app.studio.drawn_audio_frame
+        yield 'Live Studio PCM and mapped redraws in fullscreen',lambda:live(before) and app.studio.drawn_audio_frame>drawn+2,45
+        app.studio.volume.set_value(.25);output.clear()
+        yield 'Quarter-volume output PCM',lambda:output.matches(reference,.25),45
+        app.vol.set_value(0.);output.clear()
+        yield 'Muted output PCM',lambda:output.matches(reference,0.),45
+        app.vol.set_value(.8);output.clear()
+        yield 'Restored volume output PCM',lambda:output.matches(reference,.8),45
         frames=app.visual_frames
         surface=cairo.ImageSurface(cairo.FORMAT_ARGB32,320,200)
         cr=cairo.Context(surface);images=set()
@@ -65,9 +75,9 @@ def run(progress=lambda stage: None):
         assert len(images)==len(PRESETS),'Studio presets produced identical rendered frames'
         app.studio.hide();assert not app.studio.bottom.get_visible()
         app.studio.reveal();assert app.studio.bottom.get_visible()
-        app.toggle_fullscreen()
-        yield 'Native fullscreen exited',lambda:not app.win.is_fullscreen(),60
-        app.exit_studio();assert not app.studio.opened
+        assert app.studio.exit_button.get_visible()
+        app.studio.exit_button.emit('clicked')
+        yield 'Native fullscreen exited',lambda:not app.win.is_fullscreen() and not app.studio.opened,60
         yield 'Restored player mapping',lambda:app.root.get_mapped(),45
         dispatch(app,2)
         yield 'Pause',lambda:app.status=='Paused',45
@@ -75,6 +85,10 @@ def run(progress=lambda stage: None):
         app.play()
         yield 'Resume',lambda:app.status=='Playing',45
         app.stop();assert app.status=='Stopped'
+        app.drop_autoplay=True
+        assert app.file_drop.emit('drop',files,0.,0.) and app.q.index==2 and app.selected()==2
+        yield 'Opt-in autoplay drop',lambda:app.status=='Playing',45
+        app.stop()
         completed.append({'pcm_frames':frames,'visual_frames':frames})
     steps=exercise()
     current=None;deadline=0.

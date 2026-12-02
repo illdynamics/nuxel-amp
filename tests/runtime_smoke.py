@@ -7,6 +7,7 @@ with tempfile.TemporaryDirectory() as temp:
     os.environ['GSETTINGS_BACKEND']='memory'
     from nuxelamp.app import Amp, Gio, GLib, Gst, Gdk
     from nuxelamp.mpris import ROOT, PLAYER, PATH, VISUAL
+    from nuxelamp.probe_audio import OutputProbe
     file=Path(temp)/'tone.wav'
     with wave.open(str(file),'wb') as f:
         f.setnchannels(1);f.setsampwidth(2);f.setframerate(16000)
@@ -24,8 +25,7 @@ with tempfile.TemporaryDirectory() as temp:
             assert app.engine and app.mpris, 'GTK or audio initialization failed'
             assert not app.win.get_decorated()
             app.keep_awake=False
-            sink=Gst.ElementFactory.make('fakesink');assert sink
-            sink.set_property('sync',True);app.engine.player.set_property('audio-sink',sink)
+            output=OutputProbe(Gst,app.engine);app.vol.set_value(1.)
             until(lambda:app.mpris.owned,'MPRIS name')
             bus=Gio.bus_get_sync(Gio.BusType.SESSION,None)
             def call(iface,method,args=None):
@@ -45,15 +45,25 @@ with tempfile.TemporaryDirectory() as temp:
             app.engine.callback=event
             files=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(file))])
             assert app.file_drop.emit('drop',files,0.,0.)
-            assert len(app.q.items)==1
+            assert len(app.q.items)==1 and app.q.index==-1 and app.selected() is None and not app.wants_play
+            app.play()
             until(lambda:app.status=='Playing','actual WAV decode')
+            until(output.ready,'full-gain real output PCM');reference=output.reference()
+            generation=app.generation;selected=app.selected()
+            assert app.file_drop.emit('drop',files,0.,0.)
+            assert len(app.q.items)==2 and app.generation==generation and app.selected()==selected and app.q.index==0
             # Headless Xvfb uses the real lockscreen lease below for live analysis.
             app.set_visual('Waterfall');app.toggle_visual();assert app.vis_expanded
-            app.toggle_studio();assert app.studio.opened
+            app.toggle_fullscreen();assert app.studio.opened and app.studio.fullscreen_requested
+            app.studio.volume.set_value(.25);output.clear()
+            until(lambda:output.matches(reference,.25),'quarter-volume PCM')
+            app.vol.set_value(0.);output.clear()
+            until(lambda:output.matches(reference,0.),'muted PCM')
+            app.vol.set_value(.8);output.clear()
+            until(lambda:output.matches(reference,.8),'restored PCM')
             app.studio.hide();assert not app.studio.bottom.get_visible()
             app.studio.reveal();assert app.studio.bottom.get_visible()
-            app.exit_studio();assert not app.studio.opened
-            app.toggle_fullscreen();app.escape_view()
+            app.studio.exit_button.emit('clicked');assert not app.studio.opened
             app.win.hide();app.visibility();assert app.playback_hold and not app.visual_active
             assert not call(VISUAL,'GetFrame')[0]
             app.lock_visual_enabled=True
@@ -69,7 +79,10 @@ with tempfile.TemporaryDirectory() as temp:
             assert app.playback_hold
             call(PLAYER,'Play');until(lambda:app.status=='Playing','MPRIS resume while hidden');assert status()=='Playing'
             call(PLAYER,'Stop');until(lambda:app.status=='Stopped','MPRIS stop');assert not app.playback_hold
-            print('PASS: GTK UI, real WAV decoding/PCM FFT, drag/drop, Studio, hidden playback, MPRIS pause/play/stop')
+            app.drop_autoplay=True
+            assert app.file_drop.emit('drop',files,0.,0.) and app.q.index==2 and app.selected()==2
+            until(lambda:app.status=='Playing','opt-in autoplay drop');app.stop()
+            print('PASS: GTK UI, real WAV decoding/PCM FFT, enqueue/opt-in autoplay, output gain/mute, Studio, hidden playback, MPRIS pause/play/stop')
         except Exception as e:
             traceback.print_exc();errors.append(e)
         finally:app.quit()
