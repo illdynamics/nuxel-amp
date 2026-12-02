@@ -20,6 +20,7 @@ from pathlib import Path
 REQUIRED = ('coreelements', 'typefindfunctions', 'playback', 'audioparsers', 'isomp4',
             'spectrum', 'audiofx', 'audioconvert', 'audioresample', 'autodetect',
             'wavparse', 'ogg', 'vorbis', 'flac', 'lame', 'mpg123', 'libav',
+            'volume', 'equalizer', 'audiopanorama',
             'osxaudio' if sys.platform == 'darwin' else 'wasapi')
 
 
