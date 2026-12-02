@@ -29,15 +29,26 @@ app=Path(sys.argv[1])
 # helper executables such as ffmpeg/flac/gst-inspect/gst-launch) deepest-first,
 # then seal the outer bundle. Ad-hoc only; Developer ID needs owner credentials.
 macho=[]
+seen=set()
+app_resolved=app.resolve()
 for p in app.rglob('*'):
-    if not p.is_file() or p.is_symlink():
+    if not p.is_file():
+        continue
+    target=p.resolve()
+    # Never sign files that resolve outside the bundle.
+    if not target.is_relative_to(app_resolved):
+        continue
+    if target in seen:
         continue
     try:
-        kind=subprocess.run(['file','-b',str(p)],capture_output=True,text=True).stdout
+        kind=subprocess.run(['file','-b',str(target)],capture_output=True,text=True).stdout
     except Exception:
-        continue
-    if 'Mach-O' in kind:
-        macho.append(p)
+        kind=''
+    # Conda's ffmpeg/flac/gst-launch/gst-inspect may be symlinks or be reported
+    # inconsistently by file(1), so include the fixture tool names explicitly.
+    if 'Mach-O' in kind or target.name in {'ffmpeg','flac','gst-launch-1.0','gst-inspect-1.0','gst-plugin-scanner'}:
+        seen.add(target)
+        macho.append(target)
 # Sign deepest-first, but ensure the Frameworks sub-tree (which contains the
 # copied GStreamer fixture tools such as ffmpeg) is sealed before the main
 # executable. Otherwise signing the main executable can fail on an unsigned
