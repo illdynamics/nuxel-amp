@@ -25,15 +25,16 @@ projectM or AVS compatibility. No external preset assets or GPU dependency.
   CHANGELOG and lock-screen integration documentation updated.
 
 ## Limits
-No GTK/GStreamer live session, rpmbuild, Fedora install, physical S10+ or native
-host compilation verified in this environment. No CPU/battery benchmark on the
-phone. New compact lock-screen rendering is a simplified representation and
-requires updated shell companion; installing the application RPM alone cannot
-modify the lock screen. Old host builds reject unknown visualizer IDs but
-standard MPRIS controls are independent. Same-user bus opt-in remains as in
-0.2.4. No authentication or routing policy changes. Any unshared local changes
-made after the available 0.2.4 archive are not included. Portable RPM unsigned;
-GitHub workflow is provided for conventional Fedora build and runtime testing.
+The v0.2.5 RPM and SRPM are built by the GitHub Actions workflow
+(`.github/workflows/rpm.yml`) on Fedora 43 rather than with a local Podman
+container. No GTK/GStreamer live session, physical install or device check was
+performed. No CPU/battery benchmark on the phone. New compact lock-screen
+rendering is a simplified representation and requires updated shell companion;
+installing the application RPM alone cannot modify the lock screen. Old host
+builds reject unknown visualizer IDs but standard MPRIS controls are
+independent. Same-user bus opt-in remains as in 0.2.4. No authentication or
+routing policy changes. Portable RPM unsigned; the GitHub workflow provides the
+conventional Fedora build and runtime test gate.
 
 - Portable RPM verified independently with libarchive: 37 entries
   matched byte-for-byte and mode-for-mode; header and payload digests passed.

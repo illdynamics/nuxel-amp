@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/org.nuxel.Amp.png" alt="Nuxel Amp logo" width="192">
+</p>
+
 # Nuxel Amp v0.2.5 — Developer preview
 
 Native GTK4 classic-cyan audio player for Nuxel and Fedora. This preview
