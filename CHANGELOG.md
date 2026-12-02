@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.9 — 2026-12-03
+- Force the audio DSP filter on native sinks; explicit master gain and bounded streaming PCM capture.
+- Fullscreen visuals rather than fullscreen player; scaled canvas, reveal-on-motion controls and exit button.
+- Enqueue dropped files by default; optional persisted select/autoplay setting.
+- Validate real output gain/mute and live mapped Studio redraws on native CI. Preserve all 14 presets.
+- Optional Developer ID application/installer signing, notarization, stapling and Gatekeeper checks on main.
+- Retain the unified four-platform CI and v0.2.9 main release gate.
+
+
 ## 0.2.8 — 2026-12-02
 - Add optional owner-provisioned Azure Artifact Signing via OIDC on main, verify all PE signatures/timestamps and both installed payload hashes, and block unsigned Windows release assembly without blocking developer CI artifacts.
 - Stabilize macOS Studio entry: explicit native fullscreen toggle, default Cairo renderer (override supported), clocked PCM tap and normal GTK-loop runtime probe with live-frame evidence in fullscreen.

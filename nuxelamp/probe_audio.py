@@ -39,4 +39,5 @@ class OutputProbe:
         with self.lock:
             values=list(self.peaks)[-3:]
         if len(values)<3:return False
+        if gain==0.:return all(v<1e-5 for v in values)
         return all(abs(v-reference*gain)<=max(.002,reference*.09) for v in values)

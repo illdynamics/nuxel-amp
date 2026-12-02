@@ -1,3 +1,8 @@
+# Nuxel Amp v0.2.9 — build report
+
+Verified baseline e57c8d2, run 46994313091: all four native CI platform jobs passed; release intentionally skipped on PR. Owner reported frozen Mac visuals and ineffective volume on real hardware. GStreamer applies the audio-filter best-effort unless FORCE_FILTERS is set; old flags enabled only audio. Explicit forced DSP/master gain and streaming PCM capture, fullscreen Studio, enqueue-first drops and actual sample-level gain/mapped-render tests implemented. Optional main-only Developer ID signing, notarization and Gatekeeper verification use an ephemeral keychain. Native v0.2.9 validation pending; no local builds. Existing trusted Windows signing requirement remains. Physical playback/visuals and signed Mac build require verification; owner credentials are not supplied.
+
+## Historical report
 # Nuxel Amp v0.2.8 — build report
 
 v0.2.7 unified run 46975695821: Fedora and Windows passed, both macOS targets failed after PKG installation with permission denied. The macOS visualizer depended on a GStreamer spectrum message type not reliably boxed by PyGObject. v0.2.8 uses PCM FFT and independent timer, adds drag/drop and fullscreen, and tightens live UI smoke checks. PKG payload permissions and Mach-O relocation fixed in source. No local builds performed; native verification pending. Windows trusted signing and physical audio/media keys, Nuxel hardware, Apple notarization and redistribution review remain open.

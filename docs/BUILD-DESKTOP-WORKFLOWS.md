@@ -1,10 +1,10 @@
-# Nuxel Amp v0.2.8 — autonomous native release validation task
+# Nuxel Amp v0.2.9 — autonomous native release validation task
 
 You are working in the owner's real Nuxel Amp repository after extracting the
-v0.2.8 source archive. Build and verify actual installers for all three OSes.
+v0.2.9 source archive. Build and verify actual installers for all three OSes.
 Do not overwrite live-only changes; inspect git status/diff and integrate safely.
 Do not claim that existing recipes prove a native build. No new version bump
-without owner approval; all versioned release artifacts must be 0.2.8.
+without owner approval; all versioned release artifacts must be 0.2.9.
 
 ## Source and CI
 Read README, CHANGELOG, BUILD-REPORT, packaging/desktop/README, all three
@@ -62,17 +62,20 @@ rewriting the player. Preserve existing Linux behavior and all 14 Studio presets
 ## Release gates
 Run all workflows, inspect real logs, fix errors, rerun until green or record a
 specific external blocker. No fake artifacts, skipped tests or success labels
-for source-only builds. On a successful reviewed main build the gated draft workflow creates v0.2.8 and expects:
-- nuxel-amp-0.2.8-windows-x64-setup.exe and .msi (MSI omits -setup)
-- nuxel-amp-0.2.8-macos-arm64.dmg and .pkg
-- nuxel-amp-0.2.8-macos-x86_64.dmg and .pkg
+for source-only builds. On a successful reviewed main build the gated draft workflow creates v0.2.9 and expects:
+- nuxel-amp-0.2.9-windows-x64-setup.exe and .msi (MSI omits -setup)
+- nuxel-amp-0.2.9-macos-arm64.dmg and .pkg
+- nuxel-amp-0.2.9-macos-x86_64.dmg and .pkg
 - Fedora noarch RPM and SRPM (release may include .fc43)
 - SHA256SUMS.txt, dependency manifests, test logs and actual release evidence.
 Use branch builds first. Create the tag only once reviewed; do not delete or
 force-move existing tags or publish without authorization. The included release
-workflow makes an unsigned prerelease draft, not a public release. Signing,
+workflow makes a prerelease draft, not a public release. Signing,
 notarization, redistribution obligations and physical tests must be reported
 separately. If CI has no interactive session, use a suitable authorized native
 runner instead of disabling the runtime gate. Report exactly what succeeded,
 what failed, files changed and remaining blockers. Update documentation and
 compatibility matrix with measured results rather than estimates.
+
+
+v0.2.9 additionally requires enqueue-only and opt-in autoplay drag/drop, dedicated fullscreen Studio with exit control, real output PCM gain/mute and mapped draw progress. Preserve the trusted Windows release gate and run release assembly on main. Optional Mac Developer ID/notary setup is documented in packaging/desktop/README.md; do not invent credentials or mark ad-hoc builds notarized.

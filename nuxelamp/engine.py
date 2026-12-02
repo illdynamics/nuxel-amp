@@ -13,10 +13,11 @@ class Engine:
         self.callback=callback
         self.player=Gst.ElementFactory.make("playbin3")
         if not self.player: raise RuntimeError("Missing GStreamer playbin3")
-        # AUDIO | FORCE_FILTERS. Without FORCE_FILTERS, playsink can omit
+        # AUDIO | SOFT_VOLUME | FORCE_FILTERS. Without FORCE_FILTERS, playsink can omit
         # our DSP chain with native audio sinks. Master gain is explicitly
         # applied in that chain, independent of the sink's hardware volume.
-        self.player.set_property("flags", 0x002 | 0x800)
+        self.player.set_property("flags", 0x002 | 0x010 | 0x800)
+        self.player.set_property("volume",1.0) # Unity; master element is the sole app gain.
         self.filter=Gst.Bin.new("amp-dsp")
         self.convert=self.make("audioconvert")
         self.pre=self.make("volume")

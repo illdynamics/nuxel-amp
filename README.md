@@ -2,7 +2,7 @@
   <img src="assets/org.nuxel.Amp.png" alt="Nuxel Amp logo" width="192">
 </p>
 
-# Nuxel Amp v0.2.8 — Cross-platform developer preview
+# Nuxel Amp v0.2.9 — Cross-platform developer preview
 
 Native GTK4 classic-cyan audio player for Nuxel and Fedora, with Windows and macOS port sources. This preview
 retains Python/PyGObject with native GTK/GStreamer; Rust migration is
@@ -11,7 +11,7 @@ There is no PWA/browser runtime or Android userspace dependency.
 
 ## Install / upgrade
 ```
-sudo dnf install ./nuxel-amp-0.2.8-1.noarch.rpm
+sudo dnf install ./nuxel-amp-0.2.9-1.noarch.rpm
 nuxel-amp
 ```
 Unsigned, architecture-independent development RPM. Fedora's normal
@@ -29,7 +29,16 @@ Only apply if dry run identifies the expected launcher registry. This does
 not modify the security registry or audio policy. If the previous release
 was registered, the existing registration remains usable.
 
-## v0.2.8 — Live visualizers and desktop UX
+## v0.2.9 — Fullscreen visuals and reliable audio controls
+
+- **Fullscreen visuals / F11:** opens Studio across the whole screen, not the player interface. Move the pointer or tap to reveal the preset picker, transport, volume and × Exit fullscreen; Escape/F11 or the cross returns to the player. Studio uses the entire canvas with aspect-preserving fullscreen zoom. Visualizer / Ctrl+F11 opens Studio in the current window.
+- Dragging files onto the playlist appends them without changing selection or playback by default. MENU → Select and autoplay newly dropped files restores the opt-in previous behavior. Settings persist.
+- Force the DSP chain even for native audio sinks; explicit software master gain downstream of the visualizer tap fixes the missing native sink volume control. Analysis captures real PCM in a bounded streaming-thread buffer and the UI advances only on decoded samples.
+- Native CI measures actual output PCM gain/mute and checks live mapped Studio redraws, not just slider values or offscreen test renders. All fourteen presets remain.
+- Optional Developer ID signing and Apple notarization on main: sign nested code and both installer formats, notarize and staple, verify Gatekeeper. See [macOS release signing](packaging/desktop/README.md#macos-release-signing).
+- Baseline v0.2.8 PR run 46994313091 passed all four platform jobs; the owner reports Mac visuals and volume still defective on hardware. v0.2.9 native CI and hardware retest pending. Trusted Windows signing remains required for release assembly.
+
+## v0.2.8 — Live visualizers and desktop UX (historical)
 - Drop local audio or M3U/M3U8 files onto the playlist to append and play.
 - F11 or Fullscreen toggles the player window; Ctrl+F11 opens Visualizer Studio, Escape exits.
 - Both classic and Studio modes now use a bounded real PCM FFT and a 20 Hz UI timer independent of GStreamer spectrum message boxing. All 14 presets remain.
@@ -52,9 +61,9 @@ was registered, the existing registration remains usable.
 
 | Platform | Target delivery | Verification |
 | --- | --- | --- |
-| Fedora / Nuxel | noarch RPM | native Fedora CI passed on 5cb10d5; physical installation pending |
-| Windows x64 | EXE and MSI | native EXE/MSI build and install gate passed on 5743714 |
-| macOS arm64 / x86-64 | DMG and PKG | Intel DMG probe passed on 5743714; PKG install path failed; ARM64 cancelled |
+| Fedora / Nuxel | noarch RPM | v0.2.8 native CI passed; v0.2.9 pending |
+| Windows x64 | EXE and MSI | v0.2.8 native CI passed; v0.2.9 pending |
+| macOS arm64 / x86-64 | DMG and PKG | v0.2.8 native CI passed both; physical visualizer/volume defect reported; v0.2.9 pending |
 
 See [desktop build and installation guide](packaging/desktop/README.md) and
 [CI implementation prompt](docs/BUILD-DESKTOP-WORKFLOWS.md). Native installers
@@ -177,14 +186,14 @@ python3 -m unittest discover -s tests -v
 Build conventional unsigned RPM on Fedora using the included spec:
 ```
 mkdir -p ~/rpmbuild/{SOURCES,SPECS}
-cp nuxel-amp-0.2.8.tar.gz ~/rpmbuild/SOURCES/
+cp nuxel-amp-0.2.9.tar.gz ~/rpmbuild/SOURCES/
 cp packaging/nuxel-amp.spec ~/rpmbuild/SPECS/
 rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
 ```
 Install the required build dependencies on Fedora first.
 
 ## GitHub Actions
-Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.2.8` tag and unsigned prerelease draft only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
+Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.2.9` tag and prerelease draft only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
 The Fedora 43 workflow runs unit tests and a new Xvfb/private-session-D-Bus GTK/GStreamer smoke test, validates the desktop file, builds the
 noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
 **Actions → Build Nuxel Amp — Linux, Windows and macOS → Artifacts**. The Fedora build may include the
@@ -200,4 +209,4 @@ target or physical-device outcome is asserted as measured.
 
 ### Windows 11 code integrity (0xc0e90002)
 
-A successful native CI build is not evidence that Smart App Control accepts unsigned DLLs. Both EXE/MSI install the same payload. For a trusted v0.2.8 release, every PE payload (including HarfBuzz, GTK, GStreamer, Python extensions), both installers and Inno's uninstaller must be signed and timestamped; both installed copies are checked against the build's hashes. The main release gate now refuses unsigned Windows artifacts before tag creation. PR developer artifacts remain available. Configure a public-trust Azure Artifact Signing profile or a trusted certificate on the signing runner as described in [Windows signing setup](packaging/desktop/README.md#windows-release-signing). No changes to Windows security settings are required or performed.
+A successful native CI build is not evidence that Smart App Control accepts unsigned DLLs. Both EXE/MSI install the same payload. For a trusted release, every PE payload (including HarfBuzz, GTK, GStreamer, Python extensions), both installers and Inno's uninstaller must be signed and timestamped; both installed copies are checked against the build's hashes. The main release gate now refuses unsigned Windows artifacts before tag creation. PR developer artifacts remain available. Configure a public-trust Azure Artifact Signing profile or a trusted certificate on the signing runner as described in [Windows signing setup](packaging/desktop/README.md#windows-release-signing). No changes to Windows security settings are required or performed.

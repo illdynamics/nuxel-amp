@@ -4,7 +4,7 @@ from .studio import PRESETS, draw
 
 class StudioView:
     def __init__(self,a):
-        self.a=a;self.timeout=0;self.opened=False;self.fullscreen_requested=False
+        self.a=a;self.timeout=0;self.opened=False;self.fullscreen_requested=False;self.fullscreen_seen=False
         self.draw_count=0;self.drawn_audio_frame=0;self.last_draw_size=(0,0)
         self.stack=Gtk.Stack();self.stack.set_hhomogeneous(False);self.stack.set_vhomogeneous(False);self.stack.add_named(a.root,'player')
         self.overlay=Gtk.Overlay();self.stack.add_named(self.overlay,'studio');a.win.set_child(self.stack)
@@ -26,6 +26,9 @@ class StudioView:
         a.win.connect('notify::fullscreened',self.fullscreen_changed)
     def fullscreen_changed(self,*_):
         full=self.a.win.is_fullscreen()
+        if full:self.fullscreen_seen=True
+        elif self.fullscreen_seen:
+            self.fullscreen_seen=False;self.fullscreen_requested=False
         self.exit_button.set_label('× Exit fullscreen' if full or self.fullscreen_requested else '× Back')
         self.fullscreen_button.set_label('Exit fullscreen' if full or self.fullscreen_requested else 'Fullscreen')
         if full and not self.opened:self.a.win.unfullscreen()

@@ -1,6 +1,6 @@
-# Windows and macOS build guide — 0.2.8
+# Windows and macOS build guide — 0.2.9
 
-**Status: native GitHub Actions validation in progress.** Fedora CI passed on 5cb10d5; the desktop build reached frozen application probes, but the latest complete desktop run failed. All four platform jobs now share one workflow. No public signing or hardware validation is claimed.
+**Status: v0.2.8 four-platform baseline passed (46994313091); v0.2.9 native validation pending.** All four platform jobs now share one workflow. No public signing or hardware validation is claimed.
 
 ## Common source
 
@@ -48,8 +48,8 @@ powershell -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files 
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp/Nuxel Amp.exe` plus its `_internal` runtime (not a standalone single-file executable).
-- `artifacts/nuxel-amp-0.2.8-windows-x64-setup.exe` (Inno installer).
-- `artifacts/nuxel-amp-0.2.8-windows-x64.msi` (WiX installer).
+- `artifacts/nuxel-amp-0.2.9-windows-x64-setup.exe` (Inno installer).
+- `artifacts/nuxel-amp-0.2.9-windows-x64.msi` (WiX installer).
 
 Choose one installer type, not both; until cross-installer upgrade handling is
 implemented, uninstall the other type first. Both install per-machine and require
@@ -69,8 +69,8 @@ bash packaging/macos/build.sh
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp.app` (native bundle; keep contents intact).
-- `artifacts/nuxel-amp-0.2.8-macos-<arch>.dmg` (drag app to Applications).
-- `artifacts/nuxel-amp-0.2.8-macos-<arch>.pkg` (installs to /Applications).
+- `artifacts/nuxel-amp-0.2.9-macos-<arch>.dmg` (drag app to Applications).
+- `artifacts/nuxel-amp-0.2.9-macos-<arch>.pkg` (installs to /Applications).
 
 The app stores user data in `~/Library/Application Support/Nuxel Amp`. The build
 script verifies ad-hoc app signing, not Developer ID or notarization. Public
@@ -118,3 +118,24 @@ The Mac Studio opens immediately in its existing window, rather than automatical
 For publicly trusted signing, create an Azure Artifact Signing Public Trust account/profile with completed identity validation. Set up an Entra application with federated GitHub OIDC credential for `repo:illdynamics/nuxel-amp:ref:refs/heads/main`, audience `api://AzureADTokenExchange`, and grant it Artifact Signing Certificate Profile Signer access to the profile. In repository Settings → Secrets and variables → Actions → Variables configure `AMP_AZURE_CLIENT_ID`, `AMP_AZURE_TENANT_ID`, `AMP_AZURE_SUBSCRIPTION_ID`, `AMP_AZURE_ENDPOINT`, `AMP_AZURE_ACCOUNT`, `AMP_AZURE_PROFILE`. Use the endpoint for the account region. Do not configure AMP_SIGN_THUMBPRINT simultaneously. Alternatively an authorized runner can provide a publicly trusted signing certificate and private key in CurrentUser/My with AMP_SIGN_THUMBPRINT. Never send private keys in chat or commit them. The hosted runner uses OIDC and pinned Microsoft client/SDK packages only when the Azure endpoint variable is set; no signing credentials are used on PRs. All unsigned development builds still run their tests and upload CI artifacts, but the main/tag release gate fails before tagging if the Windows trust evidence is incomplete. Test on a clean Windows 11 host with Smart App Control enabled before public distribution. A valid signature does not override an enterprise deny policy. See https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-signing-integrations and https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control.
 
 Affected PC read-only diagnosis: `Get-AuthenticodeSignature -LiteralPath 'C:\Program Files\Nuxel Amp\_internal\harfbuzz.dll'` and `Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-CodeIntegrity/Operational'; Id=3077,3033,3089} -MaxEvents 30`. Compare the installed DLL SHA256 with windows-binary-trust.json. Do not disable application control.
+
+
+## v0.2.9 controls and runtime verification
+F11 / Fullscreen visuals opens only Studio; move/tap to show controls and × Exit fullscreen returns to player. Visualizer / Ctrl+F11 opens windowed Studio. Dropping files appends without selecting or playing, unless the MENU select/autoplay option is enabled. Forced DSP and a dedicated software volume element apply gain regardless of native audio sink; actual output samples verify 100%, 25%, mute and restored 80% levels in CI. Native mapped draw counts verify animation; physical Mac audio/visuals still need retest.
+
+## macOS release signing
+Default PR and unconfigured main builds remain ad-hoc signed developer previews. For Gatekeeper acceptance, enroll in the Apple Developer Program and export the Developer ID Application and Developer ID Installer certificates with their private keys as password-protected PKCS#12 files. Set repository Actions variable AMP_MACOS_SIGNING to true only after configuring these Actions secrets:
+
+| Secret | Value |
+| --- | --- |
+| AMP_MACOS_APP_P12 | Base64-encoded Developer ID Application P12 |
+| AMP_MACOS_APP_P12_PASSWORD | App P12 password |
+| AMP_MACOS_INSTALLER_P12 | Base64-encoded Developer ID Installer P12 |
+| AMP_MACOS_INSTALLER_P12_PASSWORD | Installer P12 password |
+| AMP_MACOS_APP_IDENTITY | Full Developer ID Application identity |
+| AMP_MACOS_INSTALLER_IDENTITY | Full Developer ID Installer identity |
+| AMP_MACOS_APPLE_ID | Apple ID for notarization |
+| AMP_MACOS_TEAM_ID | Apple developer team ID |
+| AMP_MACOS_NOTARY_PASSWORD | App-specific notarization password |
+
+Never commit credentials or post them in chat. The main release runner imports both identities into a temporary keychain, signs nested Mach-O code and the outer app with hardened runtime, notarizes/staples the app, signs/notarizes/staples DMG and PKG, checks installed-app Gatekeeper assessment and emits per-architecture status evidence. It fails if enabled credentials or notarization fail; if not configured, it emits a clear ad-hoc status instead. No disabling Gatekeeper, removing quarantine or broad library-validation exemptions in the build. Signed mode requires a native test with actual owner credentials. Apple guide: https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution . Windows trusted release gate remains unchanged.
