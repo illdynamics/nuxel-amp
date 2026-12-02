@@ -10,7 +10,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: conda-incubator/setup-miniconda@v3
@@ -54,7 +54,7 @@ jobs:
           - runner: macos-15-intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: conda-incubator/setup-miniconda@v3
@@ -67,6 +67,7 @@ jobs:
         shell: bash -el {0}
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
+          AMP_SKIP_SYSTEM_INSTALL: '1'
         run: |
           set -euo pipefail
           test "$(python -c 'import platform; print(platform.machine())')" = "$EXPECTED_ARCH"

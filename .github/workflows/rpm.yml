@@ -19,6 +19,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           python3 -m unittest discover -s tests -v
           timeout 90s dbus-run-session -- xvfb-run -a python3 tests/runtime_smoke.py
           desktop-file-validate data/org.nuxel.Amp.desktop
