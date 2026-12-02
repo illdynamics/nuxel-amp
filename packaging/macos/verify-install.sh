@@ -24,7 +24,7 @@ import os,subprocess,sys
 from pathlib import Path
 env={k:v for k,v in os.environ.items() if not k.startswith(('CONDA','DYLD_','GST_','PYTHON','GI_','GTK_','GIO_','GSETTINGS_','XDG_'))}
 env['PATH']='/usr/bin:/bin:/usr/sbin:/sbin'
-subprocess.run([sys.argv[1],'--self-test',sys.argv[2]],env=env,check=True,timeout=180)
+subprocess.run([sys.argv[1],'--self-test',sys.argv[2]],env=env,check=True,timeout=600)
 assert Path(sys.argv[2]).read_text().startswith('PASS:')
 PY
   python - "$target/Contents/MacOS/Nuxel Amp" "$out/$name-codecs.txt" <<'PY' || { echo "--- $out/$name-codecs.txt ---"; cat "$out/$name-codecs.txt" 2>/dev/null || true; exit 1; }

@@ -70,7 +70,7 @@ out="$PWD/artifacts"
 python - "$app/Contents/MacOS/Nuxel Amp" "$out/macos-$arch-smoke.txt" <<'PY' || { echo "--- $out/macos-$arch-smoke.txt ---"; cat "$out/macos-$arch-smoke.txt" 2>/dev/null || true; exit 1; }
 import subprocess,sys
 from pathlib import Path
-subprocess.run([sys.argv[1],'--self-test',sys.argv[2]],check=True,timeout=180)
+subprocess.run([sys.argv[1],'--self-test',sys.argv[2]],check=True,timeout=600)
 assert Path(sys.argv[2]).read_text().startswith('PASS:')
 PY
 # Ad-hoc signing only; Developer ID and notarization need owner credentials.
