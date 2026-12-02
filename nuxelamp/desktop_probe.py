@@ -1,9 +1,6 @@
 """Native desktop smoke probe; exercises real GTK/GStreamer with a fake sink.
 
-No hardware is touched: audio goes to ``fakesink``. Spectrum is reported as
-measured evidence rather than asserted, because the ``spectrum`` element posts a
-GstValueList that PyGObject cannot box on GStreamer >=1.26 (the PCM waveform tap
-that drives the visualizers is independent of that message).
+No hardware is touched: audio goes to a clocked fakesink. Production UI state must advance from real decoded PCM.
 """
 import math
 import struct
@@ -14,7 +11,7 @@ from pathlib import Path
 
 def run(progress=lambda stage: None):
     progress('Importing GTK/GStreamer')
-    from .app import Amp, GLib, Gst, HOME, LINUX
+    from .app import Amp, GLib, Gst, HOME, LINUX, Gdk, Gio
     from .studio import PRESETS
     assert not LINUX, 'Use tests/runtime_smoke.py for Linux'
     tone=Path(HOME)/'tone test é.wav'
@@ -49,37 +46,31 @@ def run(progress=lambda stage: None):
                 original(kind,value)
             app.engine.callback=event
             progress('Clocked WAV playback')
-            app.add_paths([str(tone)],True)
+            files=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(tone))])
+            assert app.file_drop.emit('drop',files,0.,0.), 'native file drop rejected'
+            assert len(app.q.items)==1
             until(lambda:app.status=='Playing','WAV decode')
-            # Headless GUI has no focus, so visibility() keeps the taps off; turn
-            # the real spectrum + PCM taps on after the pipeline is PLAYING.
-            progress('PCM waveform tap')
-            waves=[]
-            def grab():
-                # Reassert the diagnostic tap if a focus notification closed it.
-                # Real playback remains clocked; no EOS suppression or dummy PCM.
-                app.engine.visual(True,True)
-                app.visual_active=True; app.pcm_active=True
-                w=app.engine.waveform()
-                if w and max(abs(v) for v in w)>.02:waves.append(w)
-                return bool(waves)
-            until(grab,'PCM waveform tap')
-            assert max(abs(v) for v in waves[0])>.02,'PCM waveform is silent'
-            progress('Native metadata publication')
-            until(lambda:app.native_media.last is not None and app.native_media.last[0]==1,'native metadata publication')
+            progress('Live compact spectrum from production visual timer')
+            until(lambda:app.visual_timer and max(app.visual_state.levels)>.1,'live spectrum')
             progress('Studio render and transport controls')
             app.toggle_studio(); assert app.studio.opened
+            phase=app.studio_state.phase
+            until(lambda:app.studio_state.phase!=phase and max(map(abs,app.studio_state.wave))>.02,'live Studio PCM/phase')
+            waves=[list(app.studio_state.wave)]
+            assert app.visual_active
+            progress('Native metadata publication')
+            until(lambda:app.native_media.last is not None and app.native_media.last[0]==1,'native metadata publication')
             from .studio import draw as draw_preset
             import cairo
             surface=cairo.ImageSurface(cairo.FORMAT_ARGB32,320,200)
             cr=cairo.Context(surface)
             for name in PRESETS:
                 app.studio_preset=name
-                app.studio_state.update([-20.0]*24,waves[0])
-                draw_preset(cr,320,200,app.studio_state,[-20.0]*24,name)
+                draw_preset(cr,320,200,app.studio_state,app.visual_state.levels,name)
             surface.flush()
             app.studio.hide(); assert not app.studio.bottom.get_visible()
             app.studio.reveal(); app.exit_studio()
+            app.toggle_fullscreen();app.escape_view()
             from .native_media import dispatch
             dispatch(app,2);until(lambda:app.status=='Paused','pause')
             until(lambda:app.native_media.last[0]==2,'native paused state')

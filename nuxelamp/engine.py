@@ -1,5 +1,6 @@
 import gi
 import struct
+from .analysis_pcm import PCMAnalyzer, RATE
 gi.require_version("Gst","1.0")
 from gi.repository import Gst
 Gst.init(None)
@@ -26,9 +27,9 @@ class Engine:
         self.tapq=self.make("queue"); self.tapq.set_property("leaky",2); self.tapq.set_property("max-size-buffers",2); self.tapq.set_property("max-size-bytes",0); self.tapq.set_property("max-size-time",0)
         self.valve=self.make("valve"); self.valve.set_property("drop",True); self.valve.set_property("drop-mode",2)
         tapconvert=self.make("audioconvert"); tapresample=self.make("audioresample"); caps=self.make("capsfilter")
-        caps.set_property("caps",Gst.Caps.from_string("audio/x-raw,format=F32LE,channels=1,rate=8000,layout=interleaved"))
+        caps.set_property("caps",Gst.Caps.from_string(f"audio/x-raw,format=F32LE,channels=1,rate={RATE},layout=interleaved"))
         self.pcm=self.make("appsink"); self.pcm.set_property("max-buffers",1); self.pcm.set_property("drop",True); self.pcm.set_property("sync",False); self.pcm.set_property("async",False); self.pcm.set_property("wait-on-eos",False)
-        self.pcm_enabled=False
+        self.pcm_enabled=False; self.analyzer=PCMAnalyzer()
         elements=[self.convert,self.pre,self.eq,self.pan,self.spec,self.tee,self.mainq]
         branch=[self.tapq,self.valve,tapconvert,tapresample,caps,self.pcm]
         for x in elements+branch: self.filter.add(x)
@@ -43,6 +44,7 @@ class Engine:
         if not e: raise RuntimeError("Missing GStreamer plugin: "+name)
         return e
     def load(self,uri):
+        self.analyzer.reset()
         self.player.set_state(Gst.State.NULL)
         self.bus.set_flushing(True); self.bus.set_flushing(False)
         self.player.set_property("uri",uri)
@@ -64,19 +66,22 @@ class Engine:
         self.pre.set_property("volume",10**(preamp/20) if enabled else 1.0)
         for i,g in enumerate(gains): Gst.ChildProxy.get_child_by_index(self.eq,i).set_property("gain",float(g if enabled else 0))
     def visual(self,on,pcm=False):
-        self.spec.set_property("post-messages",bool(on))
+        self.spec.set_property("post-messages",False)
         pcm=bool(on and pcm)
         if pcm!=self.pcm_enabled:
             self.pcm_enabled=pcm; self.valve.set_property("drop",not pcm)
-            if not pcm:self.pcm.emit("try-pull-sample",0)
-    def waveform(self):
+            if not pcm:self.pcm.emit("try-pull-sample",0);self.analyzer.reset()
+    def analysis_frame(self):
         if not self.pcm_enabled:return None
         sample=self.pcm.emit("try-pull-sample",0)
         if not sample:return None
         buf=sample.get_buffer(); size=buf.get_size()//4
         if not size:return None
-        n=min(size,128); raw=buf.extract_dup((size-n)*4,n*4); vals=struct.unpack("<%df"%n,raw)
-        return [vals[min(n-1,i*n//128)] for i in range(128)]
+        n=min(size,4096);raw=buf.extract_dup((size-n)*4,n*4)
+        return self.analyzer.feed(struct.unpack("<%df"%n,raw))
+    def waveform(self):
+        frame=self.analysis_frame()
+        return frame[1] if frame else None
     def message(self,bus,msg):
         t=msg.type
         if t==Gst.MessageType.ERROR:

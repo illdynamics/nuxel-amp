@@ -53,7 +53,7 @@ def main():
                 from nuxelamp.desktop_probe import run
                 result=run(progress)
             report.write_text(
-                'PASS: GTK4, WAV playback, EQ, PCM waveform, 14 presets, desktop lifecycle, native media publication\n'
+                'PASS: GTK4, WAV playback, EQ, live PCM FFT/waveform, file drop, fullscreen, 14 presets, desktop lifecycle, native media publication\n'
                 f'evidence: pcm_frames={result["pcm_frames"]} spectrum_messages={result["spectrum_messages"]}\n',
                 encoding='utf-8')
             return 0
