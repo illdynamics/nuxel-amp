@@ -51,3 +51,7 @@ Runs 46980810602 and 46980821388 at 4dd49ee: Fedora passed; Windows failed Power
 ## v0.2.8 Mac runtime retry
 
 Runs 46987071179 and 46987080070 at 5b4e884: Windows/Fedora succeeded both times; Intel PR succeeded and Intel push signed 589 Mach-O files then timed out in live Studio PCM/phase after fullscreen. ARM64 cancelled on both; logs unavailable, cause unverified. Mac Studio now opens without an automatic Space switch; explicit F11/Fullscreen stays available and tested. Default Cairo renderer with override, clocked PCM tap, monotonic live frame count and non-reentrant GTK-loop probe exercise actual live compact and fullscreen Studio data. Single PR matrix avoids duplicate native runners; no runtime or installer gate removed. Main/tag release requires all four jobs. Version remains 0.2.8; fresh CI pending.
+
+## Windows 0xc0e90002 follow-up
+
+Owner reported HarfBuzz Bad Image on both MSI and EXE on a protected Windows PC. Earlier Windows Security popup and code are consistent with application-control trust rejection; exact affected-machine Code Integrity events remain uncollected. Existing hosted CI has no proven trusted signing identity. Added Azure Artifact Signing preparation, full PE signing inventory, installed byte/signature verification, and fail-closed release trust gate. Signing identity provisioning and protected PC retest remain external blockers; no local builds or security changes. The existing macOS/Fedora recipes are unchanged.

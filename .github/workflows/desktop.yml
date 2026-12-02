@@ -47,6 +47,9 @@ jobs:
     name: Windows x64
     runs-on: windows-2022
     timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - name: Validate PowerShell packaging syntax
@@ -74,6 +77,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet tool install --global wix --version 5.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Authenticate to owner-provisioned Artifact Signing
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AMP_AZURE_ENDPOINT != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AMP_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AMP_AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AMP_AZURE_SUBSCRIPTION_ID }}
+      - name: Prepare Artifact Signing tools
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AMP_AZURE_ENDPOINT != ''
+        shell: pwsh
+        env:
+          AMP_AZURE_ENDPOINT: ${{ vars.AMP_AZURE_ENDPOINT }}
+          AMP_AZURE_ACCOUNT: ${{ vars.AMP_AZURE_ACCOUNT }}
+          AMP_AZURE_PROFILE: ${{ vars.AMP_AZURE_PROFILE }}
+        run: pwsh -NoProfile -File packaging/windows/prepare-artifact-signing.ps1
       - name: Build and verify Windows installers
         shell: pwsh
         env:
@@ -160,7 +178,7 @@ jobs:
           path: collected
       - name: Verify release matrix and stage files
         run: python packaging/verify-release.py collected release v0.2.8
-      - name: Create tag and unsigned prerelease draft after green main build
+      - name: Create tag and prerelease draft after green trusted Windows build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -183,4 +201,4 @@ jobs:
             echo "Release already exists; no assets replaced."
             exit 0
           fi
-          gh release create "$tag" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes "Native CI build and installation smoke tests passed on the tagged commit. Developer preview; consult build evidence for signing status. Physical audio, media keys, OS compatibility and trusted signing still require release-owner verification."
+          gh release create "$tag" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes "Native CI build and installation smoke tests passed on the tagged commit. Developer preview; Windows Authenticode and installed payload signatures verified by CI. Smart App Control acceptance still requires testing on a protected Windows 11 PC; macOS is not notarized. Physical audio, media keys, OS compatibility and trusted signing still require release-owner verification."

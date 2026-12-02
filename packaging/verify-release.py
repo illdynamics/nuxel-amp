@@ -1,5 +1,5 @@
 """Fail closed if any installer is missing, empty, duplicated or mismatched."""
-import hashlib,re,sys,zipfile
+import hashlib,json,re,sys,zipfile
 from pathlib import Path
 root,out,tag=Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -15,6 +15,32 @@ for arch in ('noarch','src'):
     matches=[p for p in root.rglob('*.rpm') if re.fullmatch(rf'nuxel-amp-{re.escape(version)}-1(?:\.[\w.]+)?\.{arch}\.rpm',p.name)]
     if len(matches)!=1:raise SystemExit(f'Expected one {arch} RPM: {matches}')
     files.extend(matches)
+# Do not tag another Windows release with the same unsigned DLL problem.
+# PR builds are deliberately allowed to produce unsigned development artifacts.
+win=root/'nuxel-amp-windows-x64'
+def read_evidence(name):
+    p=win/name
+    if not p.is_file():raise SystemExit(f'Missing Windows trust evidence: {p}')
+    return json.loads(p.read_text(encoding='utf-8-sig'))
+trust=read_evidence('windows-release-trust.json')
+inventory=read_evidence('windows-binary-trust.json')
+if trust.get('Provider') not in ('azure-artifact-signing','certificate-store') or trust.get('SignaturesRequired') is not True:
+    raise SystemExit('WINDOWS RELEASE BLOCKED: provision a publicly trusted Authenticode signing identity; CI artifacts remain available for development.')
+if trust.get('Version')!=version or set(trust.get('VerifiedInstalls',[]))!={'exe','msi'}:
+    raise SystemExit('Missing verified Windows installations')
+if not isinstance(inventory,list) or not inventory or trust.get('BinaryCount')!=len(inventory):
+    raise SystemExit('Incomplete Windows PE signature inventory')
+if not any(i['File'].replace('\\\\','/').lower().endswith('/harfbuzz.dll') for i in inventory):
+    raise SystemExit('Missing HarfBuzz signature evidence')
+if any(i.get('Signature')!='Valid' or i.get('Timestamped') is not True for i in inventory):
+    raise SystemExit('Unsigned, invalid or untimestamped Windows payload binary')
+installers=trust.get('Installers',[])
+if len(installers)!=2 or {i.get('File') for i in installers}!=set(expected[:2]):
+    raise SystemExit('Incomplete Windows installer signature evidence')
+for i in installers:
+    p=win/i['File']
+    if i.get('Signature')!='Valid' or i.get('Timestamped') is not True or hashlib.sha256(p.read_bytes()).hexdigest().lower()!=i.get('SHA256','').lower():
+        raise SystemExit(f'Installer trust/hash mismatch: {p}')
 out.mkdir(exist_ok=True)
 lines=[]
 for p in files:

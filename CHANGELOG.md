@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.2.8 — 2026-12-02
+- Add optional owner-provisioned Azure Artifact Signing via OIDC on main, verify all PE signatures/timestamps and both installed payload hashes, and block unsigned Windows release assembly without blocking developer CI artifacts.
 - Stabilize macOS Studio entry: explicit native fullscreen toggle, default Cairo renderer (override supported), clocked PCM tap and normal GTK-loop runtime probe with live-frame evidence in fullscreen.
 - Avoid duplicate branch-push/PR builds: PRs, main, version tags and manual dispatch retain the complete four-platform matrix.
 - Fix frozen visualizers with a real PCM FFT and independent 20 Hz update timer on all platforms.

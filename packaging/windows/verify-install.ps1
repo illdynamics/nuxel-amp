@@ -41,7 +41,29 @@ function Run-Process {
     Write-Host "##[endgroup]"
 }
 
+# Verify identical payload bytes after each independent installation.
+$Inventory = @(Get-Content (Join-Path $Out 'windows-binary-trust.json') -Raw | ConvertFrom-Json)
+$InstallerTrust = Get-Content (Join-Path $Out 'windows-installer-trust.json') -Raw | ConvertFrom-Json
+$RequireSignature = $InstallerTrust.Provider -ne 'unsigned'
+$VerifiedInstalls = @()
+function Verify-InstalledPayload([string]$Name) {
+    foreach ($item in $Inventory) {
+        $p = Join-Path $Install $item.File
+        if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "Missing installed binary: $p" }
+        if ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash -ne $item.SHA256) { throw "Installed binary changed: $p" }
+        if ($RequireSignature) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $p
+            if ($sig.Status -ne 'Valid' -or -not $sig.TimeStamperCertificate) { throw "Installed binary signature invalid: $p" }
+        }
+    }
+    if ($Name -eq 'windows-exe-installed' -and $RequireSignature) {
+        $sig = Get-AuthenticodeSignature -LiteralPath (Join-Path $Install 'unins000.exe')
+        if ($sig.Status -ne 'Valid' -or -not $sig.TimeStamperCertificate) { throw 'Installed Inno uninstaller signature invalid' }
+    }
+    "$Name verified $($Inventory.Count) installed PE hashes; signed=$RequireSignature" | Set-Content (Join-Path $Out "$Name-trust.txt")
+}
 function Probe([string]$Name) {
+    Verify-InstalledPayload $Name
     $Report = Join-Path $Out "$Name-smoke.txt"
     Remove-Item $Report -ErrorAction SilentlyContinue
 
@@ -87,13 +109,16 @@ if (Test-Path $Install) { throw 'Use a disposable clean runner, not an existing 
 # EXE installer: silent per-machine install, probe, then silent uninstall.
 $SetupExe = Join-Path $Out "nuxel-amp-$Version-windows-x64-setup.exe"
 Run-Process $SetupExe @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-')
-try { Probe 'windows-exe-installed' } finally {
+try { Probe 'windows-exe-installed'; $VerifiedInstalls += 'exe' } finally {
     Run-Process (Join-Path $Install 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
 }
 
 # MSI installer: silent install, probe, then silent uninstall.
 $Msi = Join-Path $Out "nuxel-amp-$Version-windows-x64.msi"
 Run-Process msiexec.exe @('/i', ('"' + $Msi + '"'), '/qn', '/norestart')
-try { Probe 'windows-msi-installed' } finally {
+try { Probe 'windows-msi-installed'; $VerifiedInstalls += 'msi' } finally {
     Run-Process msiexec.exe @('/x', ('"' + $Msi + '"'), '/qn', '/norestart')
 }
+
+# Emit final evidence only after both real install/launch/uninstall sequences.
+[PSCustomObject]@{Version=$Version; Provider=$InstallerTrust.Provider; BinaryCount=$Inventory.Count; VerifiedInstalls=@($VerifiedInstalls); SignaturesRequired=$RequireSignature; Installers=@($InstallerTrust.Installers)} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Out 'windows-release-trust.json') -Encoding utf8

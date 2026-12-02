@@ -197,3 +197,7 @@ screen-off/suspend behavior, custom Nuxel lock-screen patch compilation/deployme
 event-driven filesystem monitoring, interchangeable skins, radio streaming,
 startup voiceover, signed native `.nuxel` and Flatpak builds. No performance
 target or physical-device outcome is asserted as measured.
+
+### Windows 11 code integrity (0xc0e90002)
+
+A successful native CI build is not evidence that Smart App Control accepts unsigned DLLs. Both EXE/MSI install the same payload. For a trusted v0.2.8 release, every PE payload (including HarfBuzz, GTK, GStreamer, Python extensions), both installers and Inno's uninstaller must be signed and timestamped; both installed copies are checked against the build's hashes. The main release gate now refuses unsigned Windows artifacts before tag creation. PR developer artifacts remain available. Configure a public-trust Azure Artifact Signing profile or a trusted certificate on the signing runner as described in [Windows signing setup](packaging/desktop/README.md#windows-release-signing). No changes to Windows security settings are required or performed.
