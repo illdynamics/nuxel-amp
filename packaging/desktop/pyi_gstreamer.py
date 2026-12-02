@@ -27,7 +27,10 @@ def contents_root(app):
     """Directory that holds script/runtime files (``sys._MEIPASS`` at runtime)."""
     app = Path(app)
     if app.suffix == '.app':
-        return app / 'Contents' / 'MacOS'
+        # PyInstaller's macOS onedir bundle exposes sys._MEIPASS as
+        # Contents/Frameworks (binaries and data live there), so that is where
+        # the relocatable GStreamer plugins, scanner and fixture tools must go.
+        return app / 'Contents' / 'Frameworks'
     internal = app / '_internal'
     return internal if internal.is_dir() else app
 
