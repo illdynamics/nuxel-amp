@@ -67,7 +67,7 @@ subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(app)],c
 PY
 mkdir -p artifacts
 out="$PWD/artifacts"
-python - "$app/Contents/MacOS/Nuxel Amp" "$out/macos-$arch-smoke.txt" <<'PY'
+python - "$app/Contents/MacOS/Nuxel Amp" "$out/macos-$arch-smoke.txt" <<'PY' || { echo "--- $out/macos-$arch-smoke.txt ---"; cat "$out/macos-$arch-smoke.txt" 2>/dev/null || true; exit 1; }
 import subprocess,sys
 from pathlib import Path
 subprocess.run([sys.argv[1],'--self-test',sys.argv[2]],check=True,timeout=180)
