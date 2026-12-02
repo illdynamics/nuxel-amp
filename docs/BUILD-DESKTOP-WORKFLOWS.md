@@ -1,16 +1,14 @@
-# Nuxel Amp v0.2.7 — autonomous native release validation task
+# Nuxel Amp v0.2.8 — autonomous native release validation task
 
 You are working in the owner's real Nuxel Amp repository after extracting the
-v0.2.7 source archive. Build and verify actual installers for all three OSes.
+v0.2.8 source archive. Build and verify actual installers for all three OSes.
 Do not overwrite live-only changes; inspect git status/diff and integrate safely.
 Do not claim that existing recipes prove a native build. No new version bump
-without owner approval; all versioned release artifacts must be 0.2.7.
+without owner approval; all versioned release artifacts must be 0.2.8.
 
 ## Source and CI
 Read README, CHANGELOG, BUILD-REPORT, packaging/desktop/README, all three
-workflows and the native bridge sources. Existing `.github/workflows/rpm.yml`,
-`desktop.yml`, `release.yml` are candidate implementation, not verified native
-runs. Review and fix action versions, runner labels, conda-forge platform
+workflows and the native bridge sources. The consolidated `.github/workflows/desktop.yml` contains all four build jobs and release assembly. Verify the actual runs. Review and fix action versions, runner labels, conda-forge platform
 availability, SDK and installer tooling, dependency collection and shell
 activation. Pin dependencies once the solve is working; store exact lockfiles
 and SBOM/redistributable notices. Avoid introducing browser/Android runtimes or
@@ -64,10 +62,10 @@ rewriting the player. Preserve existing Linux behavior and all 14 Studio presets
 ## Release gates
 Run all workflows, inspect real logs, fix errors, rerun until green or record a
 specific external blocker. No fake artifacts, skipped tests or success labels
-for source-only builds. On tag v0.2.7 the gated draft workflow expects:
-- nuxel-amp-0.2.7-windows-x64-setup.exe and .msi (MSI omits -setup)
-- nuxel-amp-0.2.7-macos-arm64.dmg and .pkg
-- nuxel-amp-0.2.7-macos-x86_64.dmg and .pkg
+for source-only builds. On a successful reviewed main build the gated draft workflow creates v0.2.8 and expects:
+- nuxel-amp-0.2.8-windows-x64-setup.exe and .msi (MSI omits -setup)
+- nuxel-amp-0.2.8-macos-arm64.dmg and .pkg
+- nuxel-amp-0.2.8-macos-x86_64.dmg and .pkg
 - Fedora noarch RPM and SRPM (release may include .fc43)
 - SHA256SUMS.txt, dependency manifests, test logs and actual release evidence.
 Use branch builds first. Create the tag only once reviewed; do not delete or

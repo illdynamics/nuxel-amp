@@ -1,4 +1,4 @@
-# Windows and macOS build guide — 0.2.7
+# Windows and macOS build guide — 0.2.8
 
 **Status: native GitHub Actions validation in progress.** Fedora CI passed on 5cb10d5; the desktop build reached frozen application probes, but the latest complete desktop run failed. All four platform jobs now share one workflow. No public signing or hardware validation is claimed.
 
@@ -48,8 +48,8 @@ powershell -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files 
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp/Nuxel Amp.exe` plus its `_internal` runtime (not a standalone single-file executable).
-- `artifacts/nuxel-amp-0.2.7-windows-x64-setup.exe` (Inno installer).
-- `artifacts/nuxel-amp-0.2.7-windows-x64.msi` (WiX installer).
+- `artifacts/nuxel-amp-0.2.8-windows-x64-setup.exe` (Inno installer).
+- `artifacts/nuxel-amp-0.2.8-windows-x64.msi` (WiX installer).
 
 Choose one installer type, not both; until cross-installer upgrade handling is
 implemented, uninstall the other type first. Both install per-machine and require
@@ -69,8 +69,8 @@ bash packaging/macos/build.sh
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp.app` (native bundle; keep contents intact).
-- `artifacts/nuxel-amp-0.2.7-macos-<arch>.dmg` (drag app to Applications).
-- `artifacts/nuxel-amp-0.2.7-macos-<arch>.pkg` (installs to /Applications).
+- `artifacts/nuxel-amp-0.2.8-macos-<arch>.dmg` (drag app to Applications).
+- `artifacts/nuxel-amp-0.2.8-macos-<arch>.pkg` (installs to /Applications).
 
 The app stores user data in `~/Library/Application Support/Nuxel Amp`. The build
 script verifies ad-hoc app signing, not Developer ID or notarization. Public
@@ -94,6 +94,13 @@ build dependency deployment targets and actual runtime are tested.
 - CI installs and probes each installer independently with build environment paths removed. These are candidate gates, not evidence that native tests passed.
 - The tag workflow creates a draft prerelease only; signing and public publication require release-owner review.
 
-### v0.2.7 installer validation
+### v0.2.8 installer validation
 
 Run 46971546599 passed Windows and Fedora, failed Intel PKG destination verification after passing the DMG stage, and cancelled ARM64. PKG component metadata now disables relocation and checks the actual installation path. The unified CI creates the version tag and unsigned draft only after the merged main run passes; existing tags and releases remain untouched. Native hardware and signing validation remain separate.
+
+
+## v0.2.8 controls and Windows trust
+
+Drop local music files on the playlist to append and play. F11 toggles fullscreen, Ctrl+F11 opens Studio, Escape exits. Native tests must observe live PCM FFT and Studio state, not synthetic draw inputs.
+
+Windows unsigned bundles may fail Smart App Control. For an owner-provisioned trusted code signing certificate in the build runner's CurrentUser/My certificate store, set AMP_SIGN_THUMBPRINT to its 40-hex thumbprint (GitHub repository variable on main). A thumbprint alone does not provision a private key. The build signs and verifies untrusted DLL/PYD/EXE files, the Inno installer and uninstaller, and MSI, then emits a binary hash/signature manifest. The default hosted runner has no such certificate and emits an unsigned-preview notice. Use a properly authorized signing runner or signing service and validate actual Windows application control; do not disable security controls.

@@ -2,7 +2,7 @@
   <img src="assets/org.nuxel.Amp.png" alt="Nuxel Amp logo" width="192">
 </p>
 
-# Nuxel Amp v0.2.7 — Cross-platform developer preview
+# Nuxel Amp v0.2.8 — Cross-platform developer preview
 
 Native GTK4 classic-cyan audio player for Nuxel and Fedora, with Windows and macOS port sources. This preview
 retains Python/PyGObject with native GTK/GStreamer; Rust migration is
@@ -11,7 +11,7 @@ There is no PWA/browser runtime or Android userspace dependency.
 
 ## Install / upgrade
 ```
-sudo dnf install ./nuxel-amp-0.2.7-1.noarch.rpm
+sudo dnf install ./nuxel-amp-0.2.8-1.noarch.rpm
 nuxel-amp
 ```
 Unsigned, architecture-independent development RPM. Fedora's normal
@@ -28,6 +28,14 @@ sudo python3 /usr/share/nuxel-amp/register-nuxel-launcher.py --apply
 Only apply if dry run identifies the expected launcher registry. This does
 not modify the security registry or audio policy. If the previous release
 was registered, the existing registration remains usable.
+
+## v0.2.8 — Live visualizers and desktop UX
+- Drop local audio or M3U/M3U8 files onto the playlist to append and play.
+- F11 or Fullscreen toggles the player window; Ctrl+F11 opens Visualizer Studio, Escape exits.
+- Both classic and Studio modes now use a bounded real PCM FFT and a 20 Hz UI timer independent of GStreamer spectrum message boxing. All 14 presets remain.
+- macOS PKG permissions and GStreamer dylib relocation fixes; native CI must verify them.
+- Windows Authenticode signing is optional through an owner-provisioned trusted certificate; unsigned preview builds may be blocked by Smart App Control.
+- Previous v0.2.7 Fedora/Windows CI passed, both macOS PKG jobs failed permission verification. v0.2.8 results pending.
 
 ## v0.2.7 — Native desktop integration and release CI
 
@@ -169,14 +177,14 @@ python3 -m unittest discover -s tests -v
 Build conventional unsigned RPM on Fedora using the included spec:
 ```
 mkdir -p ~/rpmbuild/{SOURCES,SPECS}
-cp nuxel-amp-0.2.7.tar.gz ~/rpmbuild/SOURCES/
+cp nuxel-amp-0.2.8.tar.gz ~/rpmbuild/SOURCES/
 cp packaging/nuxel-amp.spec ~/rpmbuild/SPECS/
 rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
 ```
 Install the required build dependencies on Fedora first.
 
 ## GitHub Actions
-Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.2.7` tag and unsigned prerelease draft only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
+Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.2.8` tag and unsigned prerelease draft only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
 The Fedora 43 workflow runs unit tests and a new Xvfb/private-session-D-Bus GTK/GStreamer smoke test, validates the desktop file, builds the
 noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
 **Actions → Build Nuxel Amp — Linux, Windows and macOS → Artifacts**. The Fedora build may include the

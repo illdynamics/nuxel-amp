@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.8 — 2026-12-02
+- Fix frozen visualizers with a real PCM FFT and independent 20 Hz update timer on all platforms.
+- Native local file drag/drop on playlist; fullscreen button, F11, Ctrl+F11 Studio and Escape.
+- Normalize macOS app and PKG payload permissions, resolve copied GStreamer dylib dependencies.
+- Unified CI and immutable v0.2.8 draft release gate; native builds pending.
+- Add optional Windows signing and binary trust evidence. Trusted signing requires owner credentials.
+
+
 ## 0.2.7 — 2026-12-02
 - Add Windows C++/WinRT SMTC and macOS Objective-C++ Now Playing bridge sources.
 - Add native sleep prevention and per-user desktop data lock.

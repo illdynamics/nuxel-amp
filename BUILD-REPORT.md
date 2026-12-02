@@ -1,3 +1,8 @@
+# Nuxel Amp v0.2.8 — build report
+
+v0.2.7 unified run 46975695821: Fedora and Windows passed, both macOS targets failed after PKG installation with permission denied. The macOS visualizer depended on a GStreamer spectrum message type not reliably boxed by PyGObject. v0.2.8 uses PCM FFT and independent timer, adds drag/drop and fullscreen, and tightens live UI smoke checks. PKG payload permissions and Mach-O relocation fixed in source. No local builds performed; native verification pending. Windows trusted signing and physical audio/media keys, Nuxel hardware, Apple notarization and redistribution review remain open.
+
+## Historical report
 # Nuxel Amp v0.2.7 — build report
 
 Base: supplied v0.2.6 GitHub-ready ZIP, not the live repository. Merge live-only
