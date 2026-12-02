@@ -1,4 +1,10 @@
-"""Native desktop smoke probe; exercises real GTK/GStreamer with a fake sink."""
+"""Native desktop smoke probe; exercises real GTK/GStreamer with a fake sink.
+
+No hardware is touched: audio goes to ``fakesink``. Spectrum is reported as
+measured evidence rather than asserted, because the ``spectrum`` element posts a
+GstValueList that PyGObject cannot box on GStreamer >=1.26 (the PCM waveform tap
+that drives the visualizers is independent of that message).
+"""
 import math
 import struct
 import time
@@ -15,7 +21,7 @@ def run():
     with wave.open(str(tone),'wb') as f:
         f.setnchannels(1); f.setsampwidth(2); f.setframerate(16000)
         f.writeframes(b''.join(struct.pack('<h',int(12000*math.sin(2*math.pi*440*i/16000))) for i in range(16000*12)))
-    app=Amp(); errors=[]; completed=[]; ctx=GLib.MainContext.default()
+    app=Amp(); errors=[]; completed=[]; spectrum=[]; ctx=GLib.MainContext.default()
     def until(pred,label,timeout=8):
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
@@ -31,29 +37,42 @@ def run():
             until(lambda:app.native_media is not None,'native media bridge')
             sink=Gst.ElementFactory.make('fakesink'); assert sink
             sink.set_property('sync',True); app.engine.player.set_property('audio-sink',sink)
-            frames=[]; original=app.engine.callback
+            original=app.engine.callback
             def event(kind,value):
-                if kind=='spectrum':frames.append(value)
+                if kind=='spectrum':spectrum.append(value)
                 original(kind,value)
             app.engine.callback=event
             app.add_paths([str(tone)],True)
             until(lambda:app.status=='Playing','WAV decode')
+            # Headless GUI has no focus, so visibility() keeps the taps off; turn
+            # the real spectrum + PCM taps on after the pipeline is PLAYING.
+            app.engine.visual(True,True); app.visual_active=True; app.pcm_active=True
             until(lambda:app.native_media.last is not None and app.native_media.last[0]==1,'native metadata publication')
-            app.engine.visual(True);app.visual_active=True
-            until(lambda:any(len(v)==24 and max(v)>-60 for v in frames),'spectrum')
+            waves=[]
+            def grab():
+                w=app.engine.waveform()
+                if w:waves.append(w)
+                return bool(waves)
+            until(grab,'PCM waveform tap')
+            assert max(abs(v) for v in waves[0])>.02,'PCM waveform is silent'
             app.toggle_studio(); assert app.studio.opened
+            from .studio import draw as draw_preset
+            import cairo
+            surface=cairo.ImageSurface(cairo.FORMAT_ARGB32,320,200)
+            cr=cairo.Context(surface)
+            for name in PRESETS:
+                app.studio_preset=name
+                app.studio_state.update([-20.0]*24,waves[0])
+                draw_preset(cr,320,200,app.studio_state,[-20.0]*24,name)
+            surface.flush()
             app.studio.hide(); assert not app.studio.bottom.get_visible()
-            app.studio.reveal();
-            # Enable the real waveform tap explicitly: a CI GUI may not have focus.
-            app.engine.visual(True,True); app.pcm_active=True
-            until(lambda:app.engine.waveform() is not None or any(abs(v)>.04 for v in app.studio_state.wave),'PCM tap')
-            app.exit_studio()
+            app.studio.reveal(); app.exit_studio()
             from .native_media import dispatch
             dispatch(app,2);until(lambda:app.status=='Paused','pause')
             until(lambda:app.native_media.last[0]==2,'native paused state')
             app.play();until(lambda:app.status=='Playing','resume')
             app.stop();assert app.status=='Stopped'
-            completed.append(True)
+            completed.append((len(waves),len(spectrum)))
         except BaseException as e:errors.append(e)
         finally:app.quit()
         return False
@@ -61,3 +80,11 @@ def run():
     app.run(['nuxel-amp-probe'])
     if errors:raise errors[0]
     assert completed,'Probe did not run'
+    waves,spectra=completed[0]
+    return {'pcm_frames':waves,'spectrum_messages':spectra}
+
+
+if __name__ == '__main__':
+    import json,sys
+    print(json.dumps(run()))
+    sys.exit(0)

@@ -14,4 +14,6 @@ dependencies:
   - gst-plugins-ugly
   - gst-libav
   - pyinstaller>=6.16,<7
+  # PyInstaller's GObject typelib fix shells out to g-ir-compiler.
+  - gobject-introspection>=1.80
   - pillow

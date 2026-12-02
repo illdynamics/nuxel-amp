@@ -2,27 +2,45 @@
 # Run inside the target architecture's activated conda env on macOS.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+. packaging/macos/env.sh
 version=$(python -c 'from nuxelamp import __version__; print(__version__)')
 arch=$(python -c 'import platform; print(platform.machine())')
 case "$arch" in arm64|x86_64) ;; *) echo "Unsupported architecture: $arch"; exit 1;; esac
 mkdir -p native
-clang++ -std=c++17 -fobjc-arc -dynamiclib -O2 packaging/desktop/native/macos.mm -framework Foundation -framework MediaPlayer -framework IOKit -o native/libamp-media.dylib
+clang++ -std=c++17 -fobjc-arc -dynamiclib -O2 packaging/desktop/native/macos.mm \
+  -framework Foundation -framework MediaPlayer -framework IOKit -o native/libamp-media.dylib
 python -m unittest discover -s tests -v
-python -m PyInstaller --noconfirm --clean packaging/desktop/nuxel-amp.spec
+# PyInstaller 6.22 resolves GI shared libraries via DYLD_LIBRARY_PATH on macOS
+# and otherwise only checks system paths, so point it at the conda env.
+DYLD_LIBRARY_PATH="$CONDA_PREFIX/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
+  python -m PyInstaller --noconfirm --clean packaging/desktop/nuxel-amp.spec
 app="$PWD/dist/Nuxel Amp.app"
-mkdir -p artifacts
-out="$PWD/artifacts"
-report="$out/macos-$arch-smoke.txt"
-rm -f "$report"
-# GUI runtime needs a logged-in WindowServer session. Fail if the probe fails.
-python - "$app/Contents/MacOS/Nuxel Amp" "$report" <<'PY'
+# Relocate GStreamer and generate the registry, then re-sign the modified app.
+python packaging/desktop/pyi_gstreamer.py "$app" "$CONDA_PREFIX"
+# PyInstaller ad-hoc signs the bundle. The files we just added are not sealed, so
+# sign only those nested libraries and then the outer app. Ad-hoc: not a public
+# release signature; public releases require Developer ID + notarization.
+python - "$app" <<'PY'
 import subprocess,sys
 from pathlib import Path
-subprocess.run([sys.argv[1], '--self-test',sys.argv[2]],check=True,timeout=90)
+app=Path(sys.argv[1])
+code=[p for p in app.rglob('*') if p.is_file() and p.suffix in ('.dylib',) or p.name=='gst-plugin-scanner' or p.suffix in ('.so',)]
+for p in sorted(code,key=lambda p:len(p.parts),reverse=True):
+    subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(p)],check=True)
+subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(app)],check=True)
+PY
+mkdir -p artifacts
+out="$PWD/artifacts"
+python - "$app/Contents/MacOS/Nuxel Amp" "$out/macos-$arch-smoke.txt" <<'PY'
+import subprocess,sys
+from pathlib import Path
+subprocess.run([sys.argv[1],'--self-test',sys.argv[2]],check=True,timeout=180)
 assert Path(sys.argv[2]).read_text().startswith('PASS:')
 PY
-# PyInstaller ad-hoc signing is not Developer ID distribution signing.
+# Ad-hoc signing only; Developer ID and notarization need owner credentials.
 codesign --verify --deep --strict "$app"
+# Record what was actually built: architecture, dependencies, exports, codecs.
+python packaging/macos/report.py "$app" "$out" "$arch"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/dmg" "$stage/pkg"

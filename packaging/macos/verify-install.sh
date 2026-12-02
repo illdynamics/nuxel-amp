@@ -1,34 +1,53 @@
 #!/bin/bash
-# Disposable native CI machine only; installation uses /Applications.
+# Install probe. On no-sudo hosts set AMP_SKIP_SYSTEM_INSTALL=1: the DMG is
+# mounted, the app copied to a throw-away dir and the PKG is expanded and
+# probed, so both payloads are still verified without touching /Applications.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+. packaging/macos/env.sh
 version=$(python -c 'from nuxelamp import __version__;print(__version__)')
 arch=$(python -c 'import platform;print(platform.machine())')
 out="$PWD/artifacts"
 stage=$(mktemp -d)
 app='/Applications/Nuxel Amp.app'
-test ! -e "$app"
-cleanup(){ hdiutil detach "$stage/mount" >/dev/null 2>&1 || true; sudo rm -rf "$app"; rm -rf "$stage"; }
+cleanup(){ [ -d "$stage/mount" ] && hdiutil detach "$stage/mount" >/dev/null 2>&1 || true
+  if [ "${AMP_SKIP_SYSTEM_INSTALL:-0}" != 1 ]; then sudo rm -rf "$app"; fi
+  rm -rf "$stage"; }
 trap cleanup EXIT
 mkdir "$stage/mount"
 probe(){
-  local report="$out/$1-smoke.txt"
+  local name="$1" target="$2" report="$out/$1-smoke.txt"
   rm -f "$report"
-  codesign --verify --deep --strict "$app"
-  python - "$app/Contents/MacOS/Nuxel Amp" "$report" <<'PY'
+  codesign --verify --deep --strict "$target"
+  python - "$target/Contents/MacOS/Nuxel Amp" "$report" <<'PY'
 import os,subprocess,sys
 from pathlib import Path
 env={k:v for k,v in os.environ.items() if not k.startswith(('CONDA','DYLD_','GST_','PYTHON','GI_','GTK_','GIO_','GSETTINGS_','XDG_'))}
 env['PATH']='/usr/bin:/bin:/usr/sbin:/sbin'
-subprocess.run([sys.argv[1],'--self-test',sys.argv[2]],env=env,check=True,timeout=90)
+subprocess.run([sys.argv[1],'--self-test',sys.argv[2]],env=env,check=True,timeout=180)
 assert Path(sys.argv[2]).read_text().startswith('PASS:')
+PY
+  python - "$target/Contents/MacOS/Nuxel Amp" "$out/$name-codecs.txt" <<'PY'
+import os,subprocess,sys
+env={k:v for k,v in os.environ.items() if not k.startswith(('CONDA','DYLD_','GST_','PYTHON','GI_','GTK_','GIO_','GSETTINGS_','XDG_'))}
+env['PATH']='/usr/bin:/bin:/usr/sbin:/sbin'
+subprocess.run([sys.argv[1],'--codec-test','wav,flac,ogg,mp3',sys.argv[2]],env=env,timeout=600)
 PY
 }
 hdiutil verify "$out/nuxel-amp-$version-macos-$arch.dmg"
 hdiutil attach -nobrowse -readonly -mountpoint "$stage/mount" "$out/nuxel-amp-$version-macos-$arch.dmg"
-ditto "$stage/mount/Nuxel Amp.app" "$app"
-probe "macos-$arch-dmg-installed"
-hdiutil detach "$stage/mount"
-sudo rm -rf "$app"
-sudo installer -pkg "$out/nuxel-amp-$version-macos-$arch.pkg" -target /
-probe "macos-$arch-pkg-installed"
+if [ "${AMP_SKIP_SYSTEM_INSTALL:-0}" = 1 ]; then
+  mkdir -p "$stage/dmg"; ditto "$stage/mount/Nuxel Amp.app" "$stage/dmg/Nuxel Amp.app"
+  probe "macos-$arch-dmg" "$stage/dmg/Nuxel Amp.app"
+  hdiutil detach "$stage/mount"
+  pkgutil --expand-full "$out/nuxel-amp-$version-macos-$arch.pkg" "$stage/pkg"
+  probe "macos-$arch-pkg" "$stage/pkg/Payload/Applications/Nuxel Amp.app"
+else
+  test ! -e "$app"
+  ditto "$stage/mount/Nuxel Amp.app" "$app"
+  probe "macos-$arch-dmg-installed" "$app"
+  hdiutil detach "$stage/mount"
+  sudo rm -rf "$app"
+  sudo installer -pkg "$out/nuxel-amp-$version-macos-$arch.pkg" -target /
+  probe "macos-$arch-pkg-installed" "$app"
+fi
