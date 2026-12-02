@@ -1,15 +1,16 @@
 name: Build Nuxel Amp — Linux, Windows and macOS
 on:
   push:
-    branches: ["**"]
+    branches: ["main"]
     tags: ["v*"]
   pull_request:
+    branches: [main]
   workflow_dispatch:
   workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: nuxel-amp-${{ github.ref }}
+  group: nuxel-amp-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   rpm:
@@ -129,16 +130,17 @@ jobs:
           sudo -n true # Fail clearly if native installer testing cannot run.
           bash -n packaging/macos/build.sh packaging/macos/verify-install.sh
           python -m py_compile packaging/desktop/pyi_gstreamer.py
-          bash packaging/macos/build.sh
-          bash packaging/macos/verify-install.sh
+          mkdir -p artifacts
           cp macos-deps.txt artifacts/
+          bash packaging/macos/build.sh 2>&1 | tee artifacts/macos-build.log
+          bash packaging/macos/verify-install.sh 2>&1 | tee artifacts/macos-install.log
       - uses: actions/upload-artifact@v4
         with:
           name: nuxel-amp-macos-${{ matrix.arch }}
           path: artifacts/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: macos-${{ matrix.arch }}-failure-diagnostics
           path: |

@@ -3,6 +3,7 @@
 No hardware is touched: audio goes to a clocked fakesink. Production UI state must advance from real decoded PCM.
 """
 import math
+import sys
 import struct
 import time
 import wave
@@ -10,6 +11,9 @@ from pathlib import Path
 
 
 def run(progress=lambda stage: None):
+    if sys.platform=='darwin':
+        from .macos_probe import run as run_mac
+        return run_mac(progress)
     progress('Importing GTK/GStreamer')
     from .app import Amp, GLib, Gst, HOME, LINUX, Gdk, Gio
     from .studio import PRESETS

@@ -1,6 +1,7 @@
 """Fullscreen overlay within the existing undecorated player window."""
 from gi.repository import Gtk, GLib, Pango
 from .studio import PRESETS, draw
+from .platforms import PLATFORM
 
 class StudioView:
     def __init__(self,a):
@@ -30,12 +31,20 @@ class StudioView:
         if self.opened:self.reveal()
     def show(self):
         if self.opened:return
-        self.opened=True;self.was_fullscreen=self.a.win.is_fullscreen();self.stack.set_visible_child_name('studio');self.a.win.fullscreen();self.reveal();self.update();self.a.visibility();self.canvas.queue_draw()
+        self.opened=True
+        self.was_fullscreen=self.a.win.is_fullscreen()
+        self.stack.set_visible_child_name('studio')
+        # macOS native fullscreen switches Spaces asynchronously. Open Studio
+        # immediately in the existing window; its Fullscreen button/F11
+        # explicitly requests that transition. Linux and Windows retain
+        # the previous automatic immersive entry.
+        if PLATFORM!='macos' and not self.was_fullscreen:self.a.win.fullscreen()
+        self.reveal();self.update();self.a.visibility();self.canvas.queue_draw()
     def close(self):
         if not self.opened:return
         self.opened=False;self.cancel();self.stack.set_visible_child_name('player')
-        if self.was_fullscreen:self.a.win.fullscreen()
-        else:self.a.win.unfullscreen()
+        if self.was_fullscreen and not self.a.win.is_fullscreen():self.a.win.fullscreen()
+        elif not self.was_fullscreen and self.a.win.is_fullscreen():self.a.win.unfullscreen()
         self.a.visibility()
     def cancel(self):
         if self.timeout:GLib.source_remove(self.timeout);self.timeout=0

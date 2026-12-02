@@ -47,3 +47,7 @@ Commit 5743714: Fedora and Windows passed, Intel macOS failed after DMG verifica
 ## v0.2.8 packaging follow-up
 
 Runs 46980810602 and 46980821388 at 4dd49ee: Fedora passed; Windows failed PowerShell parsing because a replacement inserted a duplicate script into the regex; ARM64 failed resolving @rpath/libcurl.4.dylib; Intel failed sealing the app with unsigned libavdevice.63.dylib. Repaired script, added parser gate, limited omission to optional curl network plugin when ABI alias missing, improved exact install-ID dependency lookup and explicit nested Mach-O signature verification. Native retest pending. No local builds, test bypasses, signing credentials or release tag movement.
+
+## v0.2.8 Mac runtime retry
+
+Runs 46987071179 and 46987080070 at 5b4e884: Windows/Fedora succeeded both times; Intel PR succeeded and Intel push signed 589 Mach-O files then timed out in live Studio PCM/phase after fullscreen. ARM64 cancelled on both; logs unavailable, cause unverified. Mac Studio now opens without an automatic Space switch; explicit F11/Fullscreen stays available and tested. Default Cairo renderer with override, clocked PCM tap, monotonic live frame count and non-reentrant GTK-loop probe exercise actual live compact and fullscreen Studio data. Single PR matrix avoids duplicate native runners; no runtime or installer gate removed. Main/tag release requires all four jobs. Version remains 0.2.8; fresh CI pending.

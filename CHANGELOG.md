@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.2.8 — 2026-12-02
+- Stabilize macOS Studio entry: explicit native fullscreen toggle, default Cairo renderer (override supported), clocked PCM tap and normal GTK-loop runtime probe with live-frame evidence in fullscreen.
+- Avoid duplicate branch-push/PR builds: PRs, main, version tags and manual dispatch retain the complete four-platform matrix.
 - Fix frozen visualizers with a real PCM FFT and independent 20 Hz update timer on all platforms.
 - Native local file drag/drop on playlist; fullscreen button, F11, Ctrl+F11 Studio and Escape.
 - Normalize macOS app and PKG payload permissions, resolve copied GStreamer dylib dependencies.

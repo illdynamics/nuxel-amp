@@ -108,3 +108,7 @@ Windows unsigned bundles may fail Smart App Control. For an owner-provisioned tr
 ### v0.2.8 packaging retry
 
 Windows runs a parser gate before provisioning build dependencies. macOS signs every Mach-O leaf and nested bundle before sealing the outer application and verifies dylib aliases; the optional curl network-transfer plugin may be omitted when its ABI dependency is absent (local files remain supported). Required local playback and installed-bundle probes are unchanged. Latest fixes require native verification.
+
+### Mac runtime retry
+
+The Mac Studio opens immediately in its existing window, rather than automatically changing Spaces. Press its Fullscreen button or F11 to enter/exit native fullscreen. The default GTK renderer on macOS is Cairo, unless an explicit GSK_RENDERER is set. The native Mac smoke gate checks clocked real PCM before Studio, after mapping Studio, and after actual native fullscreen entry, then verifies all 14 distinct preset renderings and exits fullscreen before transport checks. It runs via scheduled GLib callbacks, not a nested event loop. Intel passed the earlier PR run but failed the push run at fullscreen animation; ARM64 was cancelled (no logs accessible). PRs and main/tag pushes retain all four jobs; duplicate feature-branch push runs are omitted.

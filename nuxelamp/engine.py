@@ -1,5 +1,6 @@
 import gi
 import struct
+import sys
 from .analysis_pcm import PCMAnalyzer, RATE
 gi.require_version("Gst","1.0")
 from gi.repository import Gst
@@ -28,7 +29,7 @@ class Engine:
         self.valve=self.make("valve"); self.valve.set_property("drop",True); self.valve.set_property("drop-mode",2)
         tapconvert=self.make("audioconvert"); tapresample=self.make("audioresample"); caps=self.make("capsfilter")
         caps.set_property("caps",Gst.Caps.from_string(f"audio/x-raw,format=F32LE,channels=1,rate={RATE},layout=interleaved"))
-        self.pcm=self.make("appsink"); self.pcm.set_property("max-buffers",1); self.pcm.set_property("drop",True); self.pcm.set_property("sync",False); self.pcm.set_property("async",False); self.pcm.set_property("wait-on-eos",False)
+        self.pcm=self.make("appsink"); self.pcm.set_property("max-buffers",1); self.pcm.set_property("drop",True); self.pcm.set_property("sync",sys.platform=="darwin"); self.pcm.set_property("async",False); self.pcm.set_property("wait-on-eos",False)
         self.pcm_enabled=False; self.analyzer=PCMAnalyzer()
         elements=[self.convert,self.pre,self.eq,self.pan,self.spec,self.tee,self.mainq]
         branch=[self.tapq,self.valve,tapconvert,tapresample,caps,self.pcm]

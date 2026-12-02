@@ -1,5 +1,8 @@
 import json, os, sys, threading
 from pathlib import Path
+# Quartz GPU rendering can stall in virtualized/remote Mac desktops.
+# Use the supported software renderer by default; an explicit user override wins.
+if sys.platform=='darwin':os.environ.setdefault('GSK_RENDERER','cairo')
 import gi
 gi.require_version("Gtk","4.0")
 gi.require_version("Gst","1.0")
@@ -43,7 +46,7 @@ def scale(lo,hi,step,value,vertical=False):
 class Amp(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.nuxel.Amp",flags=Gio.ApplicationFlags.HANDLES_OPEN | (Gio.ApplicationFlags.FLAGS_NONE if LINUX else Gio.ApplicationFlags.NON_UNIQUE))
-        self.q=Queue(); self.win=None; self.engine=None; self.mpris=None; self.timer=0; self.visual_timer=0
+        self.q=Queue(); self.win=None; self.engine=None; self.mpris=None; self.timer=0; self.visual_timer=0; self.visual_frames=0
         self.status="Stopped"; self.title="No track loaded"; self.artist=""; self.album=""; self.duration=0; self.generation=0
         self.volume=.8; self.sync=False; self.scan_busy=False
         self.visual_state=VisualState(); self.visual_mode=MODES[0]; self.session_lock=None
@@ -380,6 +383,7 @@ class Amp(Gtk.Application):
         levels,wave=frame
         if self.visual_state.update(levels):
             self.studio_state.update(self.visual_state.levels,wave)
+            self.visual_frames+=1
             if self.win.get_mapped() and not self.session_locked:
                 if self.studio and self.studio.opened:self.studio.canvas.queue_draw()
                 else:
