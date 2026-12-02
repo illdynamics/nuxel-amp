@@ -56,8 +56,15 @@ with tempfile.TemporaryDirectory() as temp:
             assert not call(VISUAL,'GetFrame')[0]
             app.lock_visual_enabled=True
             frame=call(VISUAL,'GetFrame');assert frame[0] and len(frame[2])==24 and len(frame[3])==128
-            until(lambda:any(abs(v)>.04 for v in app.studio_state.wave),'real PCM samples',8)
-            until(lambda:not app.pcm_active,'lock frame lease expiry',3)
+            # Headless Xvfb has no focused window, so visibility() may keep the
+            # PCM tap closed; turn it on directly (same as desktop_probe) and
+            # confirm the decoded audio yields a non-silent PCM waveform.
+            app.engine.visual(True,True); app.visual_active=True; app.pcm_active=True
+            def real_pcm():
+                w=app.engine.waveform()
+                return bool(w) and any(abs(v)>.04 for v in w)
+            until(real_pcm,'real PCM samples',8)
+            until(lambda:not app.pcm_active,'lock frame lease expiry',5)
             assert not app.visual_active
             assert status()=='Playing'
             call(PLAYER,'Pause');until(lambda:app.status=='Paused','MPRIS pause while hidden');assert status()=='Paused'

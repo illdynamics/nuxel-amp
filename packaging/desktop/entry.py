@@ -45,6 +45,11 @@ def main():
             with tempfile.TemporaryDirectory() as temp:
                 os.environ['NUXEL_AMP_DATA_DIR']=temp
                 os.environ['GSETTINGS_BACKEND']='memory'
+                # The self-test must not mutate the signed bundle: give it an
+                # isolated GStreamer registry so codesign --verify still passes
+                # after the probe runs.
+                os.environ['GST_REGISTRY']=str(Path(temp)/'gst_plugins_cache.bin')
+                os.environ['GST_REGISTRY_UPDATE']='yes'
                 from nuxelamp.desktop_probe import run
                 result=run()
             report.write_text(
