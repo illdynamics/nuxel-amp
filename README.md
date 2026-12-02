@@ -2,7 +2,7 @@
   <img src="assets/org.nuxel.Amp.png" alt="Nuxel Amp logo" width="192">
 </p>
 
-# Nuxel Amp v0.2.7 — Cross-platform developer preview
+# Nuxel Amp v0.2.8 — Cross-platform developer preview
 
 Native GTK4 classic-cyan audio player for Nuxel and Fedora, with Windows and macOS port sources. This preview
 retains Python/PyGObject with native GTK/GStreamer; Rust migration is
@@ -11,7 +11,7 @@ There is no PWA/browser runtime or Android userspace dependency.
 
 ## Install / upgrade
 ```
-sudo dnf install ./nuxel-amp-0.2.7-1.noarch.rpm
+sudo dnf install ./nuxel-amp-0.2.8-1.noarch.rpm
 nuxel-amp
 ```
 Unsigned, architecture-independent development RPM. Fedora's normal
@@ -29,6 +29,14 @@ Only apply if dry run identifies the expected launcher registry. This does
 not modify the security registry or audio policy. If the previous release
 was registered, the existing registration remains usable.
 
+## v0.2.8 — Live visualizers and desktop UX
+- Drop local audio or M3U/M3U8 files onto the playlist to append and play.
+- F11 or Fullscreen toggles the player window; Ctrl+F11 opens Visualizer Studio, Escape exits.
+- Both classic and Studio modes now use a bounded real PCM FFT and a 20 Hz UI timer independent of GStreamer spectrum message boxing. All 14 presets remain.
+- macOS PKG permissions and GStreamer dylib relocation fixes; native CI must verify them.
+- Windows Authenticode signing is optional through an owner-provisioned trusted certificate; unsigned preview builds may be blocked by Smart App Control.
+- Previous v0.2.7 Fedora/Windows CI passed, both macOS PKG jobs failed permission verification. v0.2.8 Fedora CI passed on 4dd49ee; Windows and both macOS jobs failed packaging. Follow-up fixes restore the PowerShell signing block, handle the optional network-only curl plugin on macOS, and verify nested Mach-O signatures before signing the outer app. The next run on 5b4e884 passed Fedora and Windows on push and PR, and Intel macOS on PR; Intel push timed out in live Studio after signing succeeded. Both ARM64 jobs were cancelled with no accessible logs. Studio now opens in the current Mac window, F11/Fullscreen explicitly enters native fullscreen, and the Mac probe checks live PCM before and after the transition using the ordinary GTK event loop. Fresh native CI is required.
+
 ## v0.2.7 — Native desktop integration and release CI
 
 - Windows SMTC and macOS Now Playing native bridge sources publish track,
@@ -44,9 +52,9 @@ was registered, the existing registration remains usable.
 
 | Platform | Target delivery | Verification |
 | --- | --- | --- |
-| Fedora / Nuxel | noarch RPM | portable RPM produced; installation pending |
-| Windows x64 | EXE and MSI | native bridge and workflow source; native execution pending |
-| macOS arm64 / x86-64 | DMG and PKG | native bridge and workflow source; native execution pending |
+| Fedora / Nuxel | noarch RPM | native Fedora CI passed on 5cb10d5; physical installation pending |
+| Windows x64 | EXE and MSI | native EXE/MSI build and install gate passed on 5743714 |
+| macOS arm64 / x86-64 | DMG and PKG | Intel DMG probe passed on 5743714; PKG install path failed; ARM64 cancelled |
 
 See [desktop build and installation guide](packaging/desktop/README.md) and
 [CI implementation prompt](docs/BUILD-DESKTOP-WORKFLOWS.md). Native installers
@@ -169,17 +177,17 @@ python3 -m unittest discover -s tests -v
 Build conventional unsigned RPM on Fedora using the included spec:
 ```
 mkdir -p ~/rpmbuild/{SOURCES,SPECS}
-cp nuxel-amp-0.2.7.tar.gz ~/rpmbuild/SOURCES/
+cp nuxel-amp-0.2.8.tar.gz ~/rpmbuild/SOURCES/
 cp packaging/nuxel-amp.spec ~/rpmbuild/SPECS/
 rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
 ```
 Install the required build dependencies on Fedora first.
 
 ## GitHub Actions
-Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; tag `v0.2.7` invokes the release matrix and creates an unsigned prerelease draft only if every required job and artifact gate passes.
+Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.2.8` tag and unsigned prerelease draft only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
 The Fedora 43 workflow runs unit tests and a new Xvfb/private-session-D-Bus GTK/GStreamer smoke test, validates the desktop file, builds the
 noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
-**Actions → Build Fedora RPM → Artifacts**. The Fedora build may include the
+**Actions → Build Nuxel Amp — Linux, Windows and macOS → Artifacts**. The Fedora build may include the
 `.fc43` release suffix; install the actual downloaded binary RPM filename.
 
 ## Still open (all releases)
@@ -189,3 +197,7 @@ screen-off/suspend behavior, custom Nuxel lock-screen patch compilation/deployme
 event-driven filesystem monitoring, interchangeable skins, radio streaming,
 startup voiceover, signed native `.nuxel` and Flatpak builds. No performance
 target or physical-device outcome is asserted as measured.
+
+### Windows 11 code integrity (0xc0e90002)
+
+A successful native CI build is not evidence that Smart App Control accepts unsigned DLLs. Both EXE/MSI install the same payload. For a trusted v0.2.8 release, every PE payload (including HarfBuzz, GTK, GStreamer, Python extensions), both installers and Inno's uninstaller must be signed and timestamped; both installed copies are checked against the build's hashes. The main release gate now refuses unsigned Windows artifacts before tag creation. PR developer artifacts remain available. Configure a public-trust Azure Artifact Signing profile or a trusted certificate on the signing runner as described in [Windows signing setup](packaging/desktop/README.md#windows-release-signing). No changes to Windows security settings are required or performed.

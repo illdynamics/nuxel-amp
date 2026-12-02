@@ -1,0 +1,105 @@
+"""Native Mac runtime/installer gate. Drive GTK from its ordinary main loop."""
+import hashlib
+import math
+import struct
+import time
+import wave
+from pathlib import Path
+
+def run(progress=lambda stage: None):
+    progress('Importing macOS GTK/GStreamer')
+    from .app import Amp, GLib, Gst, HOME, Gdk, Gio
+    from .studio import PRESETS, draw
+    from .native_media import dispatch
+    import cairo
+    tone=Path(HOME)/'tone test é.wav'
+    tone.parent.mkdir(parents=True,exist_ok=True)
+    # Long clocked fixture allows slow native Spaces transitions without EOS.
+    # Write bounded chunks; playback and visual evidence still come from real PCM.
+    with wave.open(str(tone),'wb') as f:
+        f.setnchannels(1); f.setsampwidth(2); f.setframerate(16000)
+        chunk=b''.join(struct.pack('<h',int(12000*math.sin(math.tau*440*i/16000))) for i in range(16000))
+        for _ in range(180):f.writeframesraw(chunk)
+    app=Amp()
+    errors=[];completed=[];gst_errors=[]
+    def exercise():
+        assert app.engine and app.win.get_decorated()
+        assert app.mpris is None and app.session_lock is None
+        assert len(PRESETS)==14
+        yield 'Native bridge registration',lambda:app.native_media is not None,60
+        sink=Gst.ElementFactory.make('fakesink');assert sink
+        sink.set_property('sync',True)
+        app.engine.player.set_property('audio-sink',sink)
+        original=app.engine.callback
+        def event(kind,value):
+            if kind=='error':gst_errors.append(value)
+            original(kind,value)
+        app.engine.callback=event
+        files=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(tone))])
+        assert app.file_drop.emit('drop',files,0.,0.),'native file drop rejected'
+        assert len(app.q.items)==1
+        yield 'Clocked WAV playback',lambda:app.status=='Playing',60
+        def live(after):
+            return (app.visual_frames>=after+2 and app.visual_active
+                    and max(app.visual_state.levels)>.1
+                    and max(map(abs,app.studio_state.wave))>.02)
+        before=app.visual_frames
+        yield 'Live compact spectrum',lambda:live(before),45
+        app.toggle_studio();assert app.studio.opened
+        before=app.visual_frames
+        yield 'Mapped Studio and live PCM',lambda:app.studio.canvas.get_mapped() and live(before),45
+        yield 'Native metadata',lambda:app.native_media.last is not None and app.native_media.last[0]==1,45
+        # Explicit fullscreen action is the same one used by the real button/F11.
+        # Do not nest a GLib event loop inside Cocoa's fullscreen transition.
+        app.toggle_fullscreen()
+        yield 'Native fullscreen entered',lambda:app.win.is_fullscreen() and app.studio.canvas.get_mapped(),60
+        before=app.visual_frames
+        yield 'Live Studio PCM in fullscreen',lambda:live(before),45
+        frames=app.visual_frames
+        surface=cairo.ImageSurface(cairo.FORMAT_ARGB32,320,200)
+        cr=cairo.Context(surface);images=set()
+        for name in PRESETS:
+            draw(cr,320,200,app.studio_state,app.visual_state.levels,name)
+            surface.flush()
+            images.add(hashlib.sha256(bytes(surface.get_data())).hexdigest())
+        assert len(images)==len(PRESETS),'Studio presets produced identical rendered frames'
+        app.studio.hide();assert not app.studio.bottom.get_visible()
+        app.studio.reveal();assert app.studio.bottom.get_visible()
+        app.toggle_fullscreen()
+        yield 'Native fullscreen exited',lambda:not app.win.is_fullscreen(),60
+        app.exit_studio();assert not app.studio.opened
+        yield 'Restored player mapping',lambda:app.root.get_mapped(),45
+        dispatch(app,2)
+        yield 'Pause',lambda:app.status=='Paused',45
+        yield 'Native paused state',lambda:app.native_media.last[0]==2,45
+        app.play()
+        yield 'Resume',lambda:app.status=='Playing',45
+        app.stop();assert app.status=='Stopped'
+        completed.append({'pcm_frames':frames,'visual_frames':frames})
+    steps=exercise()
+    current=None;deadline=0.
+    def tick():
+        nonlocal current,deadline
+        try:
+            if gst_errors:raise AssertionError('GStreamer: '+str(gst_errors[-3:]))
+            if current is not None:
+                label,pred,_=current
+                if not pred():
+                    if time.monotonic()>=deadline:
+                        pos,dur=app.engine.timing() if app.engine else (0,0)
+                        raise AssertionError(f'Timeout: {label} status={app.status} pos={pos:.2f} dur={dur:.2f} mapped={app.win.get_mapped()} fullscreen={app.win.is_fullscreen()} visual={app.visual_active} frames={app.visual_frames} pcm={app.pcm_active}')
+                    return True
+            current=next(steps)
+            label,_,seconds=current
+            progress(label)
+            deadline=time.monotonic()+seconds
+            return True
+        except StopIteration:
+            app.quit();return False
+        except BaseException as e:
+            errors.append(e);app.quit();return False
+    app.connect('activate',lambda *_:GLib.timeout_add(25,tick))
+    app.run(['nuxel-amp-macos-probe'])
+    if errors:raise errors[0]
+    assert completed,'Mac probe did not complete'
+    return completed[0]

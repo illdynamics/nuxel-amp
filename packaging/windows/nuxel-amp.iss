@@ -24,6 +24,10 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\Nuxel Amp.exe
 CloseApplications=yes
+#ifdef SignedBuild
+SignTool=AmpSign
+SignedUninstaller=yes
+#endif
 [Files]
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]

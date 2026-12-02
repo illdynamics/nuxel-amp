@@ -37,7 +37,7 @@ class VisualTests(unittest.TestCase):
     def test_version_consistency(self):
         from nuxelamp import __version__
         root=Path(__file__).resolve().parents[1]
-        self.assertEqual(__version__,'0.2.7')
+        self.assertEqual(__version__,'0.2.8')
         self.assertIn('Version: '+__version__,(root/'packaging/nuxel-amp.spec').read_text(encoding="utf-8"))
     def test_lockscreen_patch_excludes_unlock_and_metadata(self):
         root=Path(__file__).resolve().parents[1]/'packaging/nuxel/lockscreen'

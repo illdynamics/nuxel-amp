@@ -1,3 +1,8 @@
+# Nuxel Amp v0.2.8 — build report
+
+v0.2.7 unified run 46975695821: Fedora and Windows passed, both macOS targets failed after PKG installation with permission denied. The macOS visualizer depended on a GStreamer spectrum message type not reliably boxed by PyGObject. v0.2.8 uses PCM FFT and independent timer, adds drag/drop and fullscreen, and tightens live UI smoke checks. PKG payload permissions and Mach-O relocation fixed in source. No local builds performed; native verification pending. Windows trusted signing and physical audio/media keys, Nuxel hardware, Apple notarization and redistribution review remain open.
+
+## Historical report
 # Nuxel Amp v0.2.7 — build report
 
 Base: supplied v0.2.6 GitHub-ready ZIP, not the live repository. Merge live-only
@@ -30,3 +35,23 @@ The requested native installers can only be delivered after native workflow
 execution. Public distribution also needs dependency/license review, actual
 platform compatibility and signing. Flatpak, signed .nuxel, Rust migration,
 advanced library features and other historical roadmap items not completed.
+
+## Live GitHub CI follow-up (2026-12-02)
+
+Branch `fix/v0.2.7-native-ci`, baseline `5cb10d5`: Fedora run 46968490288 passed. Desktop run 46968490362 failed: Windows frozen probe timed out at 90 s; both macOS probes reached end of 12 s WAV before PCM evidence. Clocked 90 s fixture, bounded phase waits, progress reporting and consolidated four-platform workflow added. The new commit requires CI verification. macOS CI now requires actual installation rather than payload-only expansion. No local builds performed for this follow-up. Public signing and physical hardware tests remain open.
+
+## Unified run 46971546599 follow-up
+
+Commit 5743714: Fedora and Windows passed, Intel macOS failed after DMG verification when PKG Installer returned success but `/Applications/Nuxel Amp.app` was absent. ARM64 job was cancelled. The probable cause is default PKG bundle relocation to a registered build/DMG copy. Set explicit non-relocatable component metadata, verify payload/receipt and installed executable, isolate system installer environment, and include installer evidence in the draft. These changes are not yet native-verified. No local builds, tag movement, public release, or test bypass performed.
+
+## v0.2.8 packaging follow-up
+
+Runs 46980810602 and 46980821388 at 4dd49ee: Fedora passed; Windows failed PowerShell parsing because a replacement inserted a duplicate script into the regex; ARM64 failed resolving @rpath/libcurl.4.dylib; Intel failed sealing the app with unsigned libavdevice.63.dylib. Repaired script, added parser gate, limited omission to optional curl network plugin when ABI alias missing, improved exact install-ID dependency lookup and explicit nested Mach-O signature verification. Native retest pending. No local builds, test bypasses, signing credentials or release tag movement.
+
+## v0.2.8 Mac runtime retry
+
+Runs 46987071179 and 46987080070 at 5b4e884: Windows/Fedora succeeded both times; Intel PR succeeded and Intel push signed 589 Mach-O files then timed out in live Studio PCM/phase after fullscreen. ARM64 cancelled on both; logs unavailable, cause unverified. Mac Studio now opens without an automatic Space switch; explicit F11/Fullscreen stays available and tested. Default Cairo renderer with override, clocked PCM tap, monotonic live frame count and non-reentrant GTK-loop probe exercise actual live compact and fullscreen Studio data. Single PR matrix avoids duplicate native runners; no runtime or installer gate removed. Main/tag release requires all four jobs. Version remains 0.2.8; fresh CI pending.
+
+## Windows 0xc0e90002 follow-up
+
+Owner reported HarfBuzz Bad Image on both MSI and EXE on a protected Windows PC. Earlier Windows Security popup and code are consistent with application-control trust rejection; exact affected-machine Code Integrity events remain uncollected. Existing hosted CI has no proven trusted signing identity. Added Azure Artifact Signing preparation, full PE signing inventory, installed byte/signature verification, and fail-closed release trust gate. Signing identity provisioning and protected PC retest remain external blockers; no local builds or security changes. The existing macOS/Fedora recipes are unchanged.

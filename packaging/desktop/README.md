@@ -1,8 +1,6 @@
-# Windows and macOS build guide — 0.2.7
+# Windows and macOS build guide — 0.2.8
 
-**Status: source port and candidate packaging recipes. No native desktop binary
-has been built or smoke-tested yet.** The current environment is Linux and lacks
-Windows and Apple SDKs/tools. The Fedora workflow remains, with reusable invocation added. The new native workflows must be executed and corrected on their target runners.
+**Status: native GitHub Actions validation in progress.** Fedora CI passed on 5cb10d5; the desktop build reached frozen application probes, but the latest complete desktop run failed. All four platform jobs now share one workflow. No public signing or hardware validation is claimed.
 
 ## Common source
 
@@ -50,8 +48,8 @@ powershell -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files 
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp/Nuxel Amp.exe` plus its `_internal` runtime (not a standalone single-file executable).
-- `artifacts/nuxel-amp-0.2.7-windows-x64-setup.exe` (Inno installer).
-- `artifacts/nuxel-amp-0.2.7-windows-x64.msi` (WiX installer).
+- `artifacts/nuxel-amp-0.2.8-windows-x64-setup.exe` (Inno installer).
+- `artifacts/nuxel-amp-0.2.8-windows-x64.msi` (WiX installer).
 
 Choose one installer type, not both; until cross-installer upgrade handling is
 implemented, uninstall the other type first. Both install per-machine and require
@@ -71,8 +69,8 @@ bash packaging/macos/build.sh
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp.app` (native bundle; keep contents intact).
-- `artifacts/nuxel-amp-0.2.7-macos-<arch>.dmg` (drag app to Applications).
-- `artifacts/nuxel-amp-0.2.7-macos-<arch>.pkg` (installs to /Applications).
+- `artifacts/nuxel-amp-0.2.8-macos-<arch>.dmg` (drag app to Applications).
+- `artifacts/nuxel-amp-0.2.8-macos-<arch>.pkg` (installs to /Applications).
 
 The app stores user data in `~/Library/Application Support/Nuxel Amp`. The build
 script verifies ad-hoc app signing, not Developer ID or notarization. Public
@@ -95,3 +93,28 @@ build dependency deployment targets and actual runtime are tested.
 - Multiple desktop instances using the same data directory are rejected; forwarding activation remains pending.
 - CI installs and probes each installer independently with build environment paths removed. These are candidate gates, not evidence that native tests passed.
 - The tag workflow creates a draft prerelease only; signing and public publication require release-owner review.
+
+### v0.2.8 installer validation
+
+Run 46971546599 passed Windows and Fedora, failed Intel PKG destination verification after passing the DMG stage, and cancelled ARM64. PKG component metadata now disables relocation and checks the actual installation path. The unified CI creates the version tag and unsigned draft only after the merged main run passes; existing tags and releases remain untouched. Native hardware and signing validation remain separate.
+
+
+## v0.2.8 controls and Windows trust
+
+Drop local music files on the playlist to append and play. F11 toggles fullscreen, Ctrl+F11 opens Studio, Escape exits. Native tests must observe live PCM FFT and Studio state, not synthetic draw inputs.
+
+Windows unsigned bundles may fail Smart App Control. For an owner-provisioned trusted code signing certificate in the build runner's CurrentUser/My certificate store, set AMP_SIGN_THUMBPRINT to its 40-hex thumbprint (GitHub repository variable on main). A thumbprint alone does not provision a private key. The build signs and verifies untrusted DLL/PYD/EXE files, the Inno installer and uninstaller, and MSI, then emits a binary hash/signature manifest. The default hosted runner has no such certificate and emits an unsigned-preview notice. Use a properly authorized signing runner or signing service and validate actual Windows application control; do not disable security controls.
+
+### v0.2.8 packaging retry
+
+Windows runs a parser gate before provisioning build dependencies. macOS signs every Mach-O leaf and nested bundle before sealing the outer application and verifies dylib aliases; the optional curl network-transfer plugin may be omitted when its ABI dependency is absent (local files remain supported). Required local playback and installed-bundle probes are unchanged. Latest fixes require native verification.
+
+### Mac runtime retry
+
+The Mac Studio opens immediately in its existing window, rather than automatically changing Spaces. Press its Fullscreen button or F11 to enter/exit native fullscreen. The default GTK renderer on macOS is Cairo, unless an explicit GSK_RENDERER is set. The native Mac smoke gate checks clocked real PCM before Studio, after mapping Studio, and after actual native fullscreen entry, then verifies all 14 distinct preset renderings and exits fullscreen before transport checks. It runs via scheduled GLib callbacks, not a nested event loop. Intel passed the earlier PR run but failed the push run at fullscreen animation; ARM64 was cancelled (no logs accessible). PRs and main/tag pushes retain all four jobs; duplicate feature-branch push runs are omitted.
+
+## Windows release signing
+
+For publicly trusted signing, create an Azure Artifact Signing Public Trust account/profile with completed identity validation. Set up an Entra application with federated GitHub OIDC credential for `repo:illdynamics/nuxel-amp:ref:refs/heads/main`, audience `api://AzureADTokenExchange`, and grant it Artifact Signing Certificate Profile Signer access to the profile. In repository Settings → Secrets and variables → Actions → Variables configure `AMP_AZURE_CLIENT_ID`, `AMP_AZURE_TENANT_ID`, `AMP_AZURE_SUBSCRIPTION_ID`, `AMP_AZURE_ENDPOINT`, `AMP_AZURE_ACCOUNT`, `AMP_AZURE_PROFILE`. Use the endpoint for the account region. Do not configure AMP_SIGN_THUMBPRINT simultaneously. Alternatively an authorized runner can provide a publicly trusted signing certificate and private key in CurrentUser/My with AMP_SIGN_THUMBPRINT. Never send private keys in chat or commit them. The hosted runner uses OIDC and pinned Microsoft client/SDK packages only when the Azure endpoint variable is set; no signing credentials are used on PRs. All unsigned development builds still run their tests and upload CI artifacts, but the main/tag release gate fails before tagging if the Windows trust evidence is incomplete. Test on a clean Windows 11 host with Smart App Control enabled before public distribution. A valid signature does not override an enterprise deny policy. See https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-signing-integrations and https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control.
+
+Affected PC read-only diagnosis: `Get-AuthenticodeSignature -LiteralPath 'C:\Program Files\Nuxel Amp\_internal\harfbuzz.dll'` and `Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-CodeIntegrity/Operational'; Id=3077,3033,3089} -MaxEvents 30`. Compare the installed DLL SHA256 with windows-binary-trust.json. Do not disable application control.

@@ -1,24 +1,72 @@
-name: Build native desktop installers
+name: Build Nuxel Amp — Linux, Windows and macOS
 on:
   push:
-    branches: ["**"]
+    branches: ["main"]
+    tags: ["v*"]
   pull_request:
+    branches: [main]
   workflow_dispatch:
   workflow_call:
 permissions:
   contents: read
+concurrency:
+  group: nuxel-amp-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  rpm:
+    name: Linux Fedora 43 RPM
+    runs-on: ubuntu-latest
+    container: fedora:43
+    steps:
+      - name: Install build tools
+        run: dnf -y install git tar gzip rpm-build python3 desktop-file-utils python3-gobject python3-gstreamer1 gtk4 gstreamer1-plugins-base gstreamer1-plugins-good xorg-x11-server-Xvfb xauth dbus-daemon mesa-libGL mesa-libGLES mesa-libEGL mesa-dri-drivers
+      - uses: actions/checkout@v4
+      - name: Test and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 -m unittest discover -s tests -v
+          timeout 90s dbus-run-session -- xvfb-run -a python3 tests/runtime_smoke.py
+          desktop-file-validate data/org.nuxel.Amp.desktop
+          top="$HOME/rpmbuild"
+          mkdir -p "$top"/{SOURCES,SPECS,BUILD,RPMS,SRPMS}
+          version=$(awk '/^Version:/ {print $2; exit}' packaging/nuxel-amp.spec)
+          git archive --format=tar --prefix="nuxel-amp-$version/" HEAD | gzip -n > "$top/SOURCES/nuxel-amp-$version.tar.gz"
+          rpmbuild -ba --define "_topdir $top" packaging/nuxel-amp.spec
+          mkdir -p artifacts
+          cp "$top"/RPMS/noarch/*.rpm "$top"/SRPMS/*.rpm artifacts/
+          rpm -K --nosignature artifacts/*.rpm
+          (cd artifacts && sha256sum *.rpm > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuxel-amp-fedora43-rpms
+          path: artifacts/
+          if-no-files-found: error
   windows:
+    name: Windows x64
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
+      - name: Validate PowerShell packaging syntax
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem packaging/windows/*.ps1) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { $errors | Format-List; throw "PowerShell parse failed: $file" }
+          }
       - uses: conda-incubator/setup-miniconda@v3
         with:
           miniforge-version: latest
           environment-file: packaging/desktop/environment.yml
           activate-environment: nuxel-amp-build
-          auto-activate-base: false
+          auto-activate: false
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
@@ -29,8 +77,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet tool install --global wix --version 5.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Authenticate to owner-provisioned Artifact Signing
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AMP_AZURE_ENDPOINT != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AMP_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AMP_AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AMP_AZURE_SUBSCRIPTION_ID }}
+      - name: Prepare Artifact Signing tools
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AMP_AZURE_ENDPOINT != ''
+        shell: pwsh
+        env:
+          AMP_AZURE_ENDPOINT: ${{ vars.AMP_AZURE_ENDPOINT }}
+          AMP_AZURE_ACCOUNT: ${{ vars.AMP_AZURE_ACCOUNT }}
+          AMP_AZURE_PROFILE: ${{ vars.AMP_AZURE_PROFILE }}
+        run: pwsh -NoProfile -File packaging/windows/prepare-artifact-signing.ps1
       - name: Build and verify Windows installers
         shell: pwsh
+        env:
+          AMP_SIGN_THUMBPRINT: ${{ github.ref == 'refs/heads/main' && vars.AMP_SIGN_THUMBPRINT || '' }}
         run: |
           $ErrorActionPreference = 'Stop'
           conda list -n nuxel-amp-build --explicit | Out-File -Encoding ascii windows-deps.txt
@@ -44,7 +109,16 @@ jobs:
           name: nuxel-amp-windows-x64
           path: artifacts/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-failure-diagnostics
+          path: |
+            artifacts/*.txt
+            artifacts/*.log
+          if-no-files-found: ignore
   macos:
+    name: macOS ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +128,7 @@ jobs:
           - runner: macos-15-intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: conda-incubator/setup-miniconda@v3
@@ -62,7 +136,7 @@ jobs:
           miniforge-version: latest
           environment-file: packaging/desktop/environment.yml
           activate-environment: nuxel-amp-build
-          auto-activate-base: false
+          auto-activate: false
       - name: Build and verify macOS installers
         shell: bash -el {0}
         env:
@@ -71,11 +145,60 @@ jobs:
           set -euo pipefail
           test "$(python -c 'import platform; print(platform.machine())')" = "$EXPECTED_ARCH"
           conda list --explicit > macos-deps.txt
-          bash packaging/macos/build.sh
-          bash packaging/macos/verify-install.sh
+          sudo -n true # Fail clearly if native installer testing cannot run.
+          bash -n packaging/macos/build.sh packaging/macos/verify-install.sh
+          python -m py_compile packaging/desktop/pyi_gstreamer.py
+          mkdir -p artifacts
           cp macos-deps.txt artifacts/
+          bash packaging/macos/build.sh 2>&1 | tee artifacts/macos-build.log
+          bash packaging/macos/verify-install.sh 2>&1 | tee artifacts/macos-install.log
       - uses: actions/upload-artifact@v4
         with:
           name: nuxel-amp-macos-${{ matrix.arch }}
           path: artifacts/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure() || cancelled()
+        with:
+          name: macos-${{ matrix.arch }}-failure-diagnostics
+          path: |
+            artifacts/*.txt
+            artifacts/*.log
+          if-no-files-found: ignore
+  release:
+    needs: [rpm, windows, macos]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/tags/v0.2.8')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: collected
+      - name: Verify release matrix and stage files
+        run: python packaging/verify-release.py collected release v0.2.8
+      - name: Create tag and prerelease draft after green trusted Windows build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.2.8
+          # Never replace an existing tag. A later main push cannot mutate this release.
+          existing=$(git ls-remote --tags origin "refs/tags/$tag")
+          if [ -n "$existing" ]; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            if [ "$(git rev-parse "$tag^{commit}")" != "$GITHUB_SHA" ]; then
+              echo "Release tag already points to another commit; leaving it unchanged."
+              exit 0
+            fi
+          else
+            [ "$GITHUB_REF" = refs/heads/main ]
+            # Create an immutable version tag only for this successful main commit.
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; no assets replaced."
+            exit 0
+          fi
+          gh release create "$tag" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes "Native CI build and installation smoke tests passed on the tagged commit. Developer preview; Windows Authenticode and installed payload signatures verified by CI. Smart App Control acceptance still requires testing on a protected Windows 11 PC; macOS is not notarized. Physical audio, media keys, OS compatibility and trusted signing still require release-owner verification."
