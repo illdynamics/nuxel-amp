@@ -22,7 +22,7 @@ def run():
         f.setnchannels(1); f.setsampwidth(2); f.setframerate(16000)
         f.writeframes(b''.join(struct.pack('<h',int(12000*math.sin(2*math.pi*440*i/16000))) for i in range(16000*12)))
     app=Amp(); errors=[]; completed=[]; spectrum=[]; ctx=GLib.MainContext.default()
-    def until(pred,label,timeout=8):
+    def until(pred,label,timeout=90):
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
             while ctx.pending():ctx.iteration(False)

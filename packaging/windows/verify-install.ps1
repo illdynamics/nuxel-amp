@@ -1,35 +1,93 @@
 # Run on disposable native CI machine. Test both installers independently.
-$ErrorActionPreference='Stop'
-$Root=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$ErrorActionPreference = 'Stop'
+$Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 Set-Location $Root
-$Version=(python -c 'from nuxelamp import __version__;print(__version__)').Trim()
-$Out=(Resolve-Path artifacts).Path
-$Install=Join-Path $env:ProgramFiles 'Nuxel Amp'
-function Run-Process($File,$Args) {
-    # The onedir bundle is very large (full GTK4 + GStreamer plugin sets), so a
-    # silent per-machine install can take several minutes on a shared runner;
-    # allow 30 minutes before declaring a timeout.
-    $p=Start-Process -FilePath $File -ArgumentList $Args -PassThru
-    if (-not $p.WaitForExit(1800000)) { $p.Kill(); throw "Timed out: $File" }
-    if ($p.ExitCode -ne 0) { throw "Failed: $File ($($p.ExitCode))" }
+$Version = (python -c 'from nuxelamp import __version__; print(__version__)').Trim()
+$Out = (Resolve-Path artifacts).Path
+$Install = Join-Path $env:ProgramFiles 'Nuxel Amp'
+
+function Quote-Arg([string]$Arg) {
+    # Start-Process joins arguments with spaces. Keep arguments with embedded
+    # spaces intact; the caller may already supply explicit quotes for paths.
+    if ($Arg -match '\s' -and $Arg -notmatch '^".*"$') {
+        return '"' + $Arg + '"'
+    }
+    return $Arg
 }
-function Probe($Name) {
-    $Report=Join-Path $Out "$Name-smoke.txt"
+
+function Run-Process {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [Parameter(Mandatory = $false)][string[]]$ArgumentList = @()
+    )
+
+    $quoted = @($ArgumentList | ForEach-Object { Quote-Arg $_ })
+    $argLine = $quoted -join ' '
+    Write-Host "##[group]Run: $FilePath $argLine"
+
+    $p = Start-Process -FilePath $FilePath -ArgumentList $argLine -PassThru
+
+    # Inno Setup's bootstrap process stays alive while the extracted child
+    # installer runs, so waiting on the bootstrap is sufficient for the EXE.
+    # msiexec also stays alive until the transaction finishes.
+    if (-not $p.WaitForExit(1800000)) {
+        $p.Kill()
+        throw "Timed out (30 min): $FilePath"
+    }
+    if ($p.ExitCode -ne 0) {
+        throw "Failed: $FilePath (exit code $($p.ExitCode))"
+    }
+
+    Write-Host "##[endgroup]"
+}
+
+function Probe([string]$Name) {
+    $Report = Join-Path $Out "$Name-smoke.txt"
     Remove-Item $Report -ErrorAction SilentlyContinue
+
     # Strip build environment so a missing bundled dependency is not masked.
-    $OldPath=$env:Path
-    $keys=@('CONDA_PREFIX','CONDA_DEFAULT_ENV','GI_TYPELIB_PATH','GST_PLUGIN_PATH','GST_PLUGIN_SYSTEM_PATH','GST_PLUGIN_PATH_1_0','GST_PLUGIN_SYSTEM_PATH_1_0','GST_PLUGIN_SCANNER','PYTHONPATH','GTK_PATH','GIO_EXTRA_MODULES','GST_REGISTRY','GST_REGISTRY_1_0','XDG_DATA_DIRS','GSETTINGS_SCHEMA_DIR')
-    $old=@{}
-    foreach($k in $keys){$old[$k]=[Environment]::GetEnvironmentVariable($k);[Environment]::SetEnvironmentVariable($k,$null)}
+    $OldPath = $env:Path
+    $keys = @(
+        'CONDA_PREFIX', 'CONDA_DEFAULT_ENV', 'GI_TYPELIB_PATH', 'GST_PLUGIN_PATH',
+        'GST_PLUGIN_SYSTEM_PATH', 'GST_PLUGIN_PATH_1_0', 'GST_PLUGIN_SYSTEM_PATH_1_0',
+        'GST_PLUGIN_SCANNER', 'PYTHONPATH', 'GTK_PATH', 'GIO_EXTRA_MODULES',
+        'GST_REGISTRY', 'GST_REGISTRY_1_0', 'XDG_DATA_DIRS', 'GSETTINGS_SCHEMA_DIR'
+    )
+    $old = @{}
+    foreach ($k in $keys) {
+        $old[$k] = [Environment]::GetEnvironmentVariable($k)
+        [Environment]::SetEnvironmentVariable($k, $null)
+    }
+
     try {
-        $env:Path="$env:SystemRoot\System32;$env:SystemRoot"
-        Run-Process (Join-Path $Install 'Nuxel Amp.exe') @('--self-test', ('"'+$Report+'"'))
-        if (-not (Test-Path $Report) -or -not ((Get-Content $Report -Raw).StartsWith('PASS:'))) { throw "Installed probe failed: $Name" }
-    } finally { $env:Path=$OldPath; foreach($k in $keys){[Environment]::SetEnvironmentVariable($k,$old[$k])} }
+        $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+        $exe = Join-Path $Install 'Nuxel Amp.exe'
+        Run-Process $exe @('--self-test', ('"' + $Report + '"'))
+        if (-not (Test-Path $Report) -or -not ((Get-Content $Report -Raw).StartsWith('PASS:'))) {
+            if (Test-Path $Report) { Get-Content $Report }
+            throw "Installed probe failed: $Name"
+        }
+    }
+    finally {
+        $env:Path = $OldPath
+        foreach ($k in $keys) {
+            [Environment]::SetEnvironmentVariable($k, $old[$k])
+        }
+    }
 }
-if(Test-Path $Install){throw 'Use a disposable clean runner, not an existing installation'}
-Run-Process (Join-Path $Out "nuxel-amp-$Version-windows-x64-setup.exe") @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-')
-try { Probe 'windows-exe-installed' } finally { Run-Process (Join-Path $Install 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') }
-$Msi=Join-Path $Out "nuxel-amp-$Version-windows-x64.msi"
-Run-Process msiexec.exe @('/i', ('"'+$Msi+'"'), '/qn','/norestart')
-try { Probe 'windows-msi-installed' } finally { Run-Process msiexec.exe @('/x', ('"'+$Msi+'"'), '/qn','/norestart') }
+
+if (Test-Path $Install) { throw 'Use a disposable clean runner, not an existing installation' }
+
+# EXE installer: silent per-machine install, probe, then silent uninstall.
+$SetupExe = Join-Path $Out "nuxel-amp-$Version-windows-x64-setup.exe"
+Run-Process $SetupExe @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-')
+try { Probe 'windows-exe-installed' } finally {
+    Run-Process (Join-Path $Install 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+}
+
+# MSI installer: silent install, probe, then silent uninstall.
+$Msi = Join-Path $Out "nuxel-amp-$Version-windows-x64.msi"
+Run-Process msiexec.exe @('/i', ('"' + $Msi + '"'), '/qn', '/norestart')
+try { Probe 'windows-msi-installed' } finally {
+    Run-Process msiexec.exe @('/x', ('"' + $Msi + '"'), '/qn', '/norestart')
+}
