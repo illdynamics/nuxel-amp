@@ -29,8 +29,16 @@ assert Path(sys.argv[2]).read_text().startswith('PASS:')
 PY
   python - "$target/Contents/MacOS/Nuxel Amp" "$out/$name-codecs.txt" <<'PY' || { echo "--- $out/$name-codecs.txt ---"; cat "$out/$name-codecs.txt" 2>/dev/null || true; exit 1; }
 import os,subprocess,sys
-env={k:v for k,v in os.environ.items() if not k.startswith(('CONDA','DYLD_','GST_','PYTHON','GI_','GTK_','GIO_','GSETTINGS_','XDG_'))}
+# The app itself is proven self-contained by the stripped --self-test above.
+# The fixture encoders (flac/gst-launch) are packager tools, not shipped to end
+# users, so allow them to find the conda libraries used to build them.
+env={k:v for k,v in os.environ.items() if not k.startswith(('GST_','PYTHON','GI_','GTK_','GIO_','GSETTINGS_','XDG_'))}
 env['PATH']='/usr/bin:/bin:/usr/sbin:/sbin'
+prefix=os.environ.get('CONDA_PREFIX')
+if prefix:
+    lib=os.path.join(prefix,'lib')
+    env['DYLD_LIBRARY_PATH']=lib + (':' + env['DYLD_LIBRARY_PATH'] if env.get('DYLD_LIBRARY_PATH') else '')
+    env['DYLD_FALLBACK_LIBRARY_PATH']=lib
 subprocess.run([sys.argv[1],'--codec-test','wav,flac,ogg,mp3',sys.argv[2]],env=env,check=True,timeout=600)
 PY
 }

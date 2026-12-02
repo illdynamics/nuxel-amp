@@ -38,7 +38,11 @@ for p in app.rglob('*'):
         continue
     if 'Mach-O' in kind:
         macho.append(p)
-for p in sorted(macho,key=lambda p:len(p.parts),reverse=True):
+# Sign deepest-first, but ensure the Frameworks sub-tree (which contains the
+# copied GStreamer fixture tools such as ffmpeg) is sealed before the main
+# executable. Otherwise signing the main executable can fail on an unsigned
+# nested Mach-O inside Frameworks.
+for p in sorted(macho,key=lambda p:(-len(p.parts), 0 if 'Contents/Frameworks' in p.parts else 1)):
     subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(p)],check=True)
 subprocess.run(['codesign','--force','--sign','-','--timestamp=none',str(app)],check=True)
 PY
