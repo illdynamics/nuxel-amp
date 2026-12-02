@@ -6,8 +6,11 @@ $Version=(python -c 'from nuxelamp import __version__;print(__version__)').Trim(
 $Out=(Resolve-Path artifacts).Path
 $Install=Join-Path $env:ProgramFiles 'Nuxel Amp'
 function Run-Process($File,$Args) {
+    # The onedir bundle is very large (full GTK4 + GStreamer plugin sets), so a
+    # silent per-machine install can take several minutes on a shared runner;
+    # allow 10 minutes before declaring a timeout.
     $p=Start-Process -FilePath $File -ArgumentList $Args -PassThru
-    if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "Timed out: $File" }
+    if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "Timed out: $File" }
     if ($p.ExitCode -ne 0) { throw "Failed: $File ($($p.ExitCode))" }
 }
 function Probe($Name) {

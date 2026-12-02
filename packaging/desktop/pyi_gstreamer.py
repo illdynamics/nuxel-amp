@@ -32,6 +32,21 @@ def contents_root(app):
     return internal if internal.is_dir() else app
 
 
+def data_root(app):
+    """Directory for non-code data such as the GStreamer registry and manifest.
+
+    codesign seals ``Contents/MacOS`` and ``Contents/Frameworks`` as executable
+    territory: a loose non-Mach-O file there (the registry bin or manifest JSON)
+    makes the outer ad-hoc seal fail with "code object is not signed at all".
+    Keep them under ``Contents/Resources`` on macOS, which is a data, not code,
+    location; on other platforms the data dir is the runtime dir itself.
+    """
+    app = Path(app)
+    if app.suffix == '.app':
+        return app / 'Contents' / 'Resources'
+    return contents_root(app)
+
+
 def _bin_dir(prefix):
     for name in ('bin', 'Library/bin'):
         d = prefix / name
@@ -43,7 +58,9 @@ def _bin_dir(prefix):
 def stage(app, prefix, stage_dir=None):
     app, prefix = Path(app), Path(prefix)
     root = Path(stage_dir) if stage_dir else contents_root(app)
+    data = Path(stage_dir) if stage_dir else data_root(app)
     root.mkdir(parents=True, exist_ok=True)
+    data.mkdir(parents=True, exist_ok=True)
     gst = root / 'gst'
     if gst.exists():
         shutil.rmtree(gst)
@@ -76,23 +93,24 @@ def stage(app, prefix, stage_dir=None):
                 'scanner': scanner, 'fixture_tools': tools,
                 'missing_plugin_families': missing,
                 'built': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
-    manifest['registry'] = build_registry(root, prefix, bin_dir)
-    (root / 'gstreamer-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    manifest['registry'] = build_registry(root, data, prefix, bin_dir)
+    (data / 'gstreamer-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print(json.dumps({k: manifest[k] for k in ('scanner', 'missing_plugin_families', 'fixture_tools', 'registry')}))
     return manifest
 
 
-def build_registry(root, prefix, bin_dir=None):
+def build_registry(root, data, prefix, bin_dir=None):
     """Scan bundled plugins once at build time into a portable registry."""
-    root, prefix = Path(root), Path(prefix)
+    root, data, prefix = Path(root), Path(data), Path(prefix)
     inspect = (bin_dir or _bin_dir(prefix)) / 'gst-inspect-1.0'
     if not inspect.exists():
         return None
     env = runtime_env(root, os.environ)
     env['PATH'] = str(_bin_dir(prefix)) + os.pathsep + env.get('PATH', '')
+    reg = data / 'gst_plugins_cache.bin'
+    env['GST_REGISTRY'] = str(reg)
     subprocess.run([str(inspect), '--version'], env=env, check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    reg = root / 'gst_plugins_cache.bin'
     return reg.name if reg.exists() else None
 
 

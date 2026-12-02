@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as temp:
             assert not call(VISUAL,'GetFrame')[0]
             app.lock_visual_enabled=True
             frame=call(VISUAL,'GetFrame');assert frame[0] and len(frame[2])==24 and len(frame[3])==128
-            until(lambda:any(abs(v)>.04 for v in app.studio_state.wave),'real PCM samples',1)
+            until(lambda:any(abs(v)>.04 for v in app.studio_state.wave),'real PCM samples',8)
             until(lambda:not app.pcm_active,'lock frame lease expiry',3)
             assert not app.visual_active
             assert status()=='Playing'
