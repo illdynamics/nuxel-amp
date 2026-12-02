@@ -93,3 +93,7 @@ build dependency deployment targets and actual runtime are tested.
 - Multiple desktop instances using the same data directory are rejected; forwarding activation remains pending.
 - CI installs and probes each installer independently with build environment paths removed. These are candidate gates, not evidence that native tests passed.
 - The tag workflow creates a draft prerelease only; signing and public publication require release-owner review.
+
+### v0.2.7 installer validation
+
+Run 46971546599 passed Windows and Fedora, failed Intel PKG destination verification after passing the DMG stage, and cancelled ARM64. PKG component metadata now disables relocation and checks the actual installation path. The unified CI creates the version tag and unsigned draft only after the merged main run passes; existing tags and releases remain untouched. Native hardware and signing validation remain separate.

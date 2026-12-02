@@ -5,7 +5,8 @@
 - Add native sleep prevention and per-user desktop data lock.
 - Add native Actions matrix, installed-bundle probes and gated draft releases.
 - Preserve Linux engine, Nuxel integration and all 14 Studio presets.
-- Fedora native CI passed on 5cb10d5; desktop runtime gates remain in validation.
+- Fedora and Windows native CI passed on 5743714. Intel DMG verified; PKG install destination failed; ARM64 cancelled on that run.
+- Disable macOS PKG relocation, check real installation destination and receipt, capture installer diagnostics, and create the v0.2.7 draft from a green main build without replacing tags.
 - Consolidate Fedora, Windows x64 and both macOS architectures into one Actions run; tag-only draft assembly remains gated.
 - Fix desktop smoke playback pacing and PCM sampling; retain real waveform assertion and installer gates.
 - Developer ID/Authenticode signing and physical hardware testing remain pending.

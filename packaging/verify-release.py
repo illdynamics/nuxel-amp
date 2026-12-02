@@ -1,5 +1,5 @@
 """Fail closed if any installer is missing, empty, duplicated or mismatched."""
-import hashlib,re,sys
+import hashlib,re,sys,zipfile
 from pathlib import Path
 root,out,tag=Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -24,4 +24,12 @@ for p in files:
     if p.suffix in magic and not data.startswith(magic[p.suffix]):raise SystemExit(f'Wrong file signature: {p}')
     if p.suffix=='.dmg' and data[-512:-508]!=b'koly':raise SystemExit(f'Not a UDIF disk image: {p}')
     (out/p.name).write_bytes(data);lines.append(f'{hashlib.sha256(data).hexdigest()}  {p.name}')
+# Attach provenance/test reports from the successful jobs; no diagnostics from
+# other runs and no native build directories. Preserve platform folder names.
+evidence=out/'native-build-evidence.zip'
+with zipfile.ZipFile(evidence,'w',compression=zipfile.ZIP_DEFLATED) as z:
+    for p in sorted(root.rglob('*')):
+        if p.is_file() and p.suffix.lower() in {'.txt','.log','.json','.plist'}:
+            z.write(p,p.relative_to(root))
+lines.append(f'{hashlib.sha256(evidence.read_bytes()).hexdigest()}  {evidence.name}')
 (out/'SHA256SUMS.txt').write_text('\n'.join(sorted(lines))+'\n')

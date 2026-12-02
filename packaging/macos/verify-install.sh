@@ -10,14 +10,21 @@ arch=$(python -c 'import platform;print(platform.machine())')
 out="$PWD/artifacts"
 stage=$(mktemp -d)
 app='/Applications/Nuxel Amp.app'
+system_install=0
+# Never remove a pre-existing owner's app, even if a probe fails.
+if [ "${AMP_SKIP_SYSTEM_INSTALL:-0}" != 1 ]; then
+  test ! -e "$app" || { echo "Refusing to overwrite an existing application: $app"; exit 1; }
+  system_install=1
+fi
 cleanup(){ [ -d "$stage/mount" ] && hdiutil detach "$stage/mount" >/dev/null 2>&1 || true
-  if [ "${AMP_SKIP_SYSTEM_INSTALL:-0}" != 1 ]; then sudo rm -rf "$app"; fi
+  if [ "$system_install" = 1 ]; then sudo -n /bin/rm -rf "$app"; fi
   rm -rf "$stage"; }
 trap cleanup EXIT
 mkdir "$stage/mount"
 probe(){
   local name="$1" target="$2" report="$out/$1-smoke.txt"
   rm -f "$report"
+  test -x "$target/Contents/MacOS/Nuxel Amp" || { echo "Missing installed executable: $target"; exit 1; }
   codesign --verify --deep --strict "$target"
   python - "$target/Contents/MacOS/Nuxel Amp" "$report" <<'PY' || { echo "--- $report ---"; cat "$report" 2>/dev/null || true; exit 1; }
 import os,subprocess,sys
@@ -57,7 +64,19 @@ else
   ditto "$stage/mount/Nuxel Amp.app" "$app"
   probe "macos-$arch-dmg-installed" "$app"
   hdiutil detach "$stage/mount"
-  sudo rm -rf "$app"
-  sudo installer -pkg "$out/nuxel-amp-$version-macos-$arch.pkg" -target /
+  sudo -n /bin/rm -rf "$app"
+  test ! -e "$app"
+  # Installer must run with system libraries, never inherited Conda DYLD paths.
+  pkg="$out/nuxel-amp-$version-macos-$arch.pkg"
+  sudo -n /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=/var/root \
+    /usr/sbin/installer -verboseR -pkg "$pkg" -target / \
+    2>&1 | tee "$out/macos-$arch-pkg-install.log"
+  /usr/sbin/pkgutil --pkg-info org.nuxel.Amp | tee "$out/macos-$arch-pkg-receipt.txt"
+  if [ ! -x "$app/Contents/MacOS/Nuxel Amp" ]; then
+    echo "Installer returned success but the application was not installed at $app"
+    /usr/sbin/pkgutil --files org.nuxel.Amp > "$out/macos-$arch-pkg-receipt-files.txt" || true
+    sudo -n /usr/bin/tail -n 150 /var/log/install.log > "$out/macos-$arch-install-system.log" || true
+    exit 1
+  fi
   probe "macos-$arch-pkg-installed" "$app"
 fi

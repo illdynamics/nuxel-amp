@@ -131,7 +131,7 @@ jobs:
           if-no-files-found: ignore
   release:
     needs: [rpm, windows, macos]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/tags/v0.2.7')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -141,9 +141,28 @@ jobs:
         with:
           path: collected
       - name: Verify release matrix and stage files
-        run: python packaging/verify-release.py collected release "$GITHUB_REF_NAME"
-      - name: Create unsigned prerelease draft
+        run: python packaging/verify-release.py collected release v0.2.7
+      - name: Create tag and unsigned prerelease draft after green main build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $GITHUB_REF_NAME" --notes "Native CI build and installation smoke tests passed on the tagged commit. Unsigned developer preview; physical audio, media keys, OS compatibility and signing still require release-owner verification."
+          set -euo pipefail
+          tag=v0.2.7
+          # Never replace an existing tag. A later main push cannot mutate this release.
+          existing=$(git ls-remote --tags origin "refs/tags/$tag")
+          if [ -n "$existing" ]; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            if [ "$(git rev-parse "$tag^{commit}")" != "$GITHUB_SHA" ]; then
+              echo "Release tag already points to another commit; leaving it unchanged."
+              exit 0
+            fi
+          else
+            [ "$GITHUB_REF" = refs/heads/main ]
+            # Create an immutable version tag only for this successful main commit.
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; no assets replaced."
+            exit 0
+          fi
+          gh release create "$tag" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes "Native CI build and installation smoke tests passed on the tagged commit. Unsigned developer preview; physical audio, media keys, OS compatibility and signing still require release-owner verification."

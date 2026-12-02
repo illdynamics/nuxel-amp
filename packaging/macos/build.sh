@@ -84,5 +84,26 @@ ditto "$app" "$stage/dmg/Nuxel Amp.app"
 ln -s /Applications "$stage/dmg/Applications"
 ditto "$app" "$stage/pkg/Nuxel Amp.app"
 hdiutil create -ov -format UDZO -volname 'Nuxel Amp' -srcfolder "$stage/dmg" "$out/nuxel-amp-$version-macos-$arch.dmg"
-pkgbuild --root "$stage/pkg" --install-location /Applications --identifier org.nuxel.Amp --version "$version" "$out/nuxel-amp-$version-macos-$arch.pkg"
+# Disable Installer bundle relocation. A copy registered by the DMG/build
+# smoke test can otherwise redirect an apparently successful PKG install.
+pkgbuild --analyze --root "$stage/pkg" "$stage/components.plist"
+python - "$stage/components.plist" <<'PY'
+import plistlib,sys
+from pathlib import Path
+p=Path(sys.argv[1])
+components=plistlib.loads(p.read_bytes())
+apps=[c for c in components if c.get('RootRelativeBundlePath')=='Nuxel Amp.app']
+if len(apps)!=1:
+    raise SystemExit(f'Expected exactly one top-level Nuxel Amp component: {components!r}')
+apps[0].update(BundleIsRelocatable=False, BundleIsVersionChecked=True,
+               BundleHasStrictIdentifier=True, BundleOverwriteAction='upgrade')
+p.write_bytes(plistlib.dumps(components))
+PY
+cp "$stage/components.plist" "$out/macos-$arch-pkg-components.plist"
+pkgbuild --root "$stage/pkg" --component-plist "$stage/components.plist" \
+  --install-location /Applications --identifier org.nuxel.Amp --version "$version" \
+  "$out/nuxel-amp-$version-macos-$arch.pkg"
+# Prove the packaged payload contains the real application before install.
+pkgutil --payload-files "$out/nuxel-amp-$version-macos-$arch.pkg" > "$out/macos-$arch-pkg-payload.txt"
+grep -Fq 'Nuxel Amp.app/Contents/MacOS/Nuxel Amp' "$out/macos-$arch-pkg-payload.txt"
 (cd "$out"; shasum -a 256 "nuxel-amp-$version-macos-$arch.dmg" "nuxel-amp-$version-macos-$arch.pkg" > "SHA256SUMS-macos-$arch.txt")

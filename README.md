@@ -45,8 +45,8 @@ was registered, the existing registration remains usable.
 | Platform | Target delivery | Verification |
 | --- | --- | --- |
 | Fedora / Nuxel | noarch RPM | native Fedora CI passed on 5cb10d5; physical installation pending |
-| Windows x64 | EXE and MSI | native compilation/build attempted; runtime gate failing |
-| macOS arm64 / x86-64 | DMG and PKG | native compilation/build attempted; PCM gate failing |
+| Windows x64 | EXE and MSI | native EXE/MSI build and install gate passed on 5743714 |
+| macOS arm64 / x86-64 | DMG and PKG | Intel DMG probe passed on 5743714; PKG install path failed; ARM64 cancelled |
 
 See [desktop build and installation guide](packaging/desktop/README.md) and
 [CI implementation prompt](docs/BUILD-DESKTOP-WORKFLOWS.md). Native installers
@@ -176,7 +176,7 @@ rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
 Install the required build dependencies on Fedora first.
 
 ## GitHub Actions
-Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; tag `v0.2.7` invokes the release matrix and creates an unsigned prerelease draft only if every required job and artifact gate passes.
+Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.2.7` tag and unsigned prerelease draft only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
 The Fedora 43 workflow runs unit tests and a new Xvfb/private-session-D-Bus GTK/GStreamer smoke test, validates the desktop file, builds the
 noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
 **Actions → Build Nuxel Amp — Linux, Windows and macOS → Artifacts**. The Fedora build may include the

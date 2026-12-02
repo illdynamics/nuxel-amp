@@ -34,3 +34,7 @@ advanced library features and other historical roadmap items not completed.
 ## Live GitHub CI follow-up (2026-12-02)
 
 Branch `fix/v0.2.7-native-ci`, baseline `5cb10d5`: Fedora run 46968490288 passed. Desktop run 46968490362 failed: Windows frozen probe timed out at 90 s; both macOS probes reached end of 12 s WAV before PCM evidence. Clocked 90 s fixture, bounded phase waits, progress reporting and consolidated four-platform workflow added. The new commit requires CI verification. macOS CI now requires actual installation rather than payload-only expansion. No local builds performed for this follow-up. Public signing and physical hardware tests remain open.
+
+## Unified run 46971546599 follow-up
+
+Commit 5743714: Fedora and Windows passed, Intel macOS failed after DMG verification when PKG Installer returned success but `/Applications/Nuxel Amp.app` was absent. ARM64 job was cancelled. The probable cause is default PKG bundle relocation to a registered build/DMG copy. Set explicit non-relocatable component metadata, verify payload/receipt and installed executable, isolate system installer environment, and include installer evidence in the draft. These changes are not yet native-verified. No local builds, tag movement, public release, or test bypass performed.
