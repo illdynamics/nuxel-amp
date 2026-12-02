@@ -19,7 +19,7 @@ from pathlib import Path
 
 REQUIRED = ('coreelements', 'typefindfunctions', 'playback', 'audioparsers', 'isomp4',
             'spectrum', 'audiofx', 'audioconvert', 'audioresample', 'autodetect',
-            'wavparse', 'ogg', 'vorbis', 'mpg123', 'libav',
+            'wavparse', 'ogg', 'vorbis', 'flac', 'lame', 'mpg123', 'libav',
             'osxaudio' if sys.platform == 'darwin' else 'wasapi')
 
 
@@ -73,6 +73,8 @@ def stage(app, prefix, stage_dir=None):
     copied = []
     for pattern in ('*.dylib', '*.so', '*.dll'):
         for f in sorted(plugin_dir.glob(pattern)):
+            if not any(req in f.name.lower() for req in REQUIRED):
+                continue
             shutil.copy2(f, gst / f.name); copied.append(f.name)
     # Core GStreamer libs next to the bootloader so @rpath resolves.
     core = sorted((prefix / 'lib').glob('libgst*.dylib')) + sorted((prefix / 'lib').glob('libgst*.so*'))
