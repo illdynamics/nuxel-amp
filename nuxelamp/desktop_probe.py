@@ -57,6 +57,8 @@ def run(progress=lambda stage: None):
             phase=app.studio_state.phase
             until(lambda:app.studio_state.phase!=phase and max(map(abs,app.studio_state.wave))>.02,'live Studio PCM/phase')
             waves=[list(app.studio_state.wave)]
+            visual_frames=len(app.visual_state.history)
+            assert visual_frames>=1
             assert app.visual_active
             progress('Native metadata publication')
             until(lambda:app.native_media.last is not None and app.native_media.last[0]==1,'native metadata publication')
@@ -64,10 +66,14 @@ def run(progress=lambda stage: None):
             import cairo
             surface=cairo.ImageSurface(cairo.FORMAT_ARGB32,320,200)
             cr=cairo.Context(surface)
+            images=set()
+            import hashlib
             for name in PRESETS:
                 app.studio_preset=name
                 draw_preset(cr,320,200,app.studio_state,app.visual_state.levels,name)
-            surface.flush()
+                surface.flush()
+                images.add(hashlib.sha256(bytes(surface.get_data())).hexdigest())
+            assert len(images)==len(PRESETS), 'Studio presets produced identical rendered frames'
             app.studio.hide(); assert not app.studio.bottom.get_visible()
             app.studio.reveal(); app.exit_studio()
             app.toggle_fullscreen();app.escape_view()
@@ -76,7 +82,7 @@ def run(progress=lambda stage: None):
             until(lambda:app.native_media.last[0]==2,'native paused state')
             app.play();until(lambda:app.status=='Playing','resume')
             app.stop();assert app.status=='Stopped'
-            completed.append((len(waves),len(spectrum)))
+            completed.append((len(waves),visual_frames))
         except BaseException as e:errors.append(e)
         finally:app.quit()
         return False
@@ -84,8 +90,8 @@ def run(progress=lambda stage: None):
     app.run(['nuxel-amp-probe'])
     if errors:raise errors[0]
     assert completed,'Probe did not run'
-    waves,spectra=completed[0]
-    return {'pcm_frames':waves,'spectrum_messages':spectra}
+    waves,visual_frames=completed[0]
+    return {'pcm_frames':waves,'visual_frames':visual_frames}
 
 
 if __name__ == '__main__':

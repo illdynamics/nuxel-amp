@@ -134,7 +134,7 @@ class Amp(Gtk.Application):
             keys=Gtk.EventControllerKey.new(); keys.connect("key-pressed", self.desktop_key); self.win.add_controller(keys)
         self.win.connect("close-request",self.close_window); self.win.connect("notify::visible",lambda *_:self.visibility())
         self.win.connect("notify::is-active",lambda *_:self.visibility())
-        self.win.connect("map",lambda *_:self.visibility()); self.win.connect("unmap",lambda *_:self.visibility())
+        self.win.connect("map",self.on_window_map); self.win.connect("unmap",lambda *_:self.visibility())
         root=box(True,6); root.set_margin_top(5); root.set_margin_start(5); root.set_margin_end(5); root.set_margin_bottom(28)
         self.root=root
         # Keep the player body without a redundant title/close strip.
@@ -347,6 +347,12 @@ class Amp(Gtk.Application):
                 if not self.suspend_cookie:self.notice("Suspend inhibitor unavailable; screen-off playback depends on OS policy")
         else:self.release_suspend()
         if self.native_media:self.native_media.inhibit(playing and self.keep_awake)
+    def on_window_map(self,*_):
+        surface=self.win.get_surface()
+        if surface and isinstance(surface,Gdk.Toplevel) and surface is not getattr(self,'_visual_surface',None):
+            self._visual_surface=surface
+            surface.connect('notify::state',lambda *_:self.visibility())
+        self.visibility()
     def visibility(self):
         if not self.win or not self.engine: return
         on=self.win.get_visible() and self.win.get_mapped() and (self.win.is_active() or not LINUX) and not self.session_locked and self.status=="Playing" and self.wants_play

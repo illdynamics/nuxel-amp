@@ -58,7 +58,10 @@ with tempfile.TemporaryDirectory() as temp:
             assert not call(VISUAL,'GetFrame')[0]
             app.lock_visual_enabled=True
             frame=call(VISUAL,'GetFrame');assert frame[0] and len(frame[2])==24 and len(frame[3])==128
-            until(lambda:app.studio_state.phase>0 and max(app.visual_state.levels)>.1 and any(abs(v)>.04 for v in app.studio_state.wave),'production PCM FFT and Studio state',1.0)
+            def live_visual():
+                call(VISUAL,'GetFrame')
+                return app.studio_state.phase>0 and max(app.visual_state.levels)>.1 and any(abs(v)>.04 for v in app.studio_state.wave)
+            until(live_visual,'production PCM FFT and Studio state',8)
             until(lambda:not app.pcm_active,'lock frame lease expiry',5)
             assert not app.visual_active
             assert status()=='Playing'

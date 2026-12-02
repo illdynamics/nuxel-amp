@@ -139,10 +139,13 @@ def relocate_macos(root,prefix,files):
         if f in seen:continue
         if not f.is_relative_to(root):raise RuntimeError(f'Escaping bundle dependency: {f}')
         seen.add(f)
+        # otool -L includes a dylib's own install ID, which is not a dependency.
+        ids=subprocess.run(['otool','-D',str(f)],capture_output=True,text=True)
+        install_ids={line.strip() for line in ids.stdout.splitlines()[1:] if line.strip()}
         output=subprocess.check_output(['otool','-L',str(f)],text=True)
         for line in output.splitlines()[1:]:
             dep=line.strip().split(' (compatibility version',1)[0].split(' (current version',1)[0]
-            if not dep or dep.startswith(('/usr/lib/','/System/Library/')):continue
+            if not dep or dep in install_ids or dep.startswith(('/usr/lib/','/System/Library/')):continue
             if dep.startswith('@loader_path/'):
                 current=(f.parent/dep[len('@loader_path/'):]).resolve()
                 if current.is_file() and current.is_relative_to(root):
@@ -153,6 +156,7 @@ def relocate_macos(root,prefix,files):
             if not dest.exists():
                 if not src.is_file():raise RuntimeError(f'Unresolved Mach-O dependency {dep} in {f}')
                 shutil.copy2(src,dest)
+                dest.chmod(dest.stat().st_mode | 0o200)
             target=dest.resolve()
             if target==f:continue
             if not target.is_relative_to(root):raise RuntimeError(f'Escaping dylib: {dest}')
