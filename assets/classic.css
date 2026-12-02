@@ -27,3 +27,5 @@ window.amp { background: #070a0d; color: #d6f7fa; font-family: monospace; font-s
 .amp.touch .chrome button { min-height: 40px; }
 .amp.touch row { min-height: 44px; }
 .amp .playlist row { padding: 4px; }
+.amp .studio-controls { background: rgba(5,12,23,0.92); padding: 8px; border: 1px solid #00aebf; border-radius: 8px; }
+.amp .studio-controls button { min-height: 40px; }

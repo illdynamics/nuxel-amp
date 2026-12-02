@@ -1,5 +1,5 @@
 Name: nuxel-amp
-Version: 0.2.2
+Version: 0.2.5
 Release: 1%{?dist}
 Summary: Native classic cyan GTK4 music player
 License: MIT
@@ -24,7 +24,9 @@ ten-band equalizer, spectrum, playlist and local SQLite library.
 install -d %{buildroot}%{_datadir}/nuxel-amp/{nuxelamp,assets}
 install -m 644 nuxelamp/*.py %{buildroot}%{_datadir}/nuxel-amp/nuxelamp/
 install -m 644 assets/classic.css assets/mascot.png %{buildroot}%{_datadir}/nuxel-amp/assets/
-install -m 644 README.md %{buildroot}%{_datadir}/nuxel-amp/
+install -m 644 README.md CHANGELOG.md %{buildroot}%{_datadir}/nuxel-amp/
+install -d %{buildroot}%{_datadir}/nuxel-amp/lockscreen
+install -m 644 packaging/nuxel/lockscreen/* %{buildroot}%{_datadir}/nuxel-amp/lockscreen/
 install -m 644 packaging/nuxel/nuxel.json.in %{buildroot}%{_datadir}/nuxel-amp/
 install -Dm644 packaging/register-nuxel-launcher.py %{buildroot}%{_datadir}/nuxel-amp/register-nuxel-launcher.py
 install -Dm755 data/nuxel-amp %{buildroot}%{_bindir}/nuxel-amp

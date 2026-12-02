@@ -1,4 +1,5 @@
 import gi
+import struct
 gi.require_version("Gst","1.0")
 from gi.repository import Gst
 Gst.init(None)
@@ -20,9 +21,18 @@ class Engine:
         self.spec=self.make("spectrum")
         self.spec.set_property("bands",24); self.spec.set_property("threshold",-60)
         self.spec.set_property("interval",50*Gst.MSECOND); self.spec.set_property("post-messages",False)
-        elements=[self.convert,self.pre,self.eq,self.pan,self.spec]
-        for x in elements: self.filter.add(x)
-        for a,b in zip(elements,elements[1:]):
+        self.tee=self.make("tee")
+        self.mainq=self.make("queue")
+        self.tapq=self.make("queue"); self.tapq.set_property("leaky",2); self.tapq.set_property("max-size-buffers",2); self.tapq.set_property("max-size-bytes",0); self.tapq.set_property("max-size-time",0)
+        self.valve=self.make("valve"); self.valve.set_property("drop",True); self.valve.set_property("drop-mode",2)
+        tapconvert=self.make("audioconvert"); tapresample=self.make("audioresample"); caps=self.make("capsfilter")
+        caps.set_property("caps",Gst.Caps.from_string("audio/x-raw,format=F32LE,channels=1,rate=8000,layout=interleaved"))
+        self.pcm=self.make("appsink"); self.pcm.set_property("max-buffers",1); self.pcm.set_property("drop",True); self.pcm.set_property("sync",False); self.pcm.set_property("async",False); self.pcm.set_property("wait-on-eos",False)
+        self.pcm_enabled=False
+        elements=[self.convert,self.pre,self.eq,self.pan,self.spec,self.tee,self.mainq]
+        branch=[self.tapq,self.valve,tapconvert,tapresample,caps,self.pcm]
+        for x in elements+branch: self.filter.add(x)
+        for a,b in list(zip(elements,elements[1:]))+list(zip(branch,branch[1:]))+[(self.tee,self.tapq)]:
             if not a.link(b): raise RuntimeError("Could not link DSP")
         for name,e,pad in [("sink",elements[0],"sink"),("src",elements[-1],"src")]:
             ghost=Gst.GhostPad.new(name,e.get_static_pad(pad)); ghost.set_active(True); self.filter.add_pad(ghost)
@@ -53,8 +63,20 @@ class Engine:
     def eq_update(self, enabled, gains, preamp):
         self.pre.set_property("volume",10**(preamp/20) if enabled else 1.0)
         for i,g in enumerate(gains): Gst.ChildProxy.get_child_by_index(self.eq,i).set_property("gain",float(g if enabled else 0))
-    def visual(self,on):
+    def visual(self,on,pcm=False):
         self.spec.set_property("post-messages",bool(on))
+        pcm=bool(on and pcm)
+        if pcm!=self.pcm_enabled:
+            self.pcm_enabled=pcm; self.valve.set_property("drop",not pcm)
+            if not pcm:self.pcm.emit("try-pull-sample",0)
+    def waveform(self):
+        if not self.pcm_enabled:return None
+        sample=self.pcm.emit("try-pull-sample",0)
+        if not sample:return None
+        buf=sample.get_buffer(); size=buf.get_size()//4
+        if not size:return None
+        n=min(size,128); raw=buf.extract_dup((size-n)*4,n*4); vals=struct.unpack("<%df"%n,raw)
+        return [vals[min(n-1,i*n//128)] for i in range(128)]
     def message(self,bus,msg):
         t=msg.type
         if t==Gst.MessageType.ERROR:

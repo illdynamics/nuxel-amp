@@ -5,7 +5,7 @@ For production use the accompanying spec with Fedora rpmbuild instead.
 import gzip, hashlib, struct, stat, sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-NAME="nuxel-amp"; VERSION="0.2.2"; RELEASE="1"; EPOCH=1796208000
+NAME="nuxel-amp"; VERSION="0.2.5"; RELEASE="1"; EPOCH=1796208000
 def digest(b,algo="sha256"):return hashlib.new(algo,b).hexdigest()
 def header(tags,region):
     data=bytearray(); idx=[]
@@ -44,8 +44,11 @@ def build(target):
     add("assets/org.nuxel.Amp.png","/usr/share/icons/hicolor/512x512/apps/org.nuxel.Amp.png")
     for n in ("LICENSE","ASSET-NOTICE.md"):add(n,"/usr/share/licenses/nuxel-amp/"+n)
     add("README.md","/usr/share/nuxel-amp/README.md")
+    add("CHANGELOG.md","/usr/share/nuxel-amp/CHANGELOG.md")
+    for p in (ROOT/"packaging/nuxel/lockscreen").iterdir():
+        if p.is_file():add(p.relative_to(ROOT),"/usr/share/nuxel-amp/lockscreen/"+p.name)
     add("packaging/nuxel/nuxel.json.in","/usr/share/nuxel-amp/nuxel.json.in")
-    for d in ("/usr/share/nuxel-amp","/usr/share/nuxel-amp/nuxelamp","/usr/share/nuxel-amp/assets","/usr/share/licenses/nuxel-amp"):
+    for d in ("/usr/share/nuxel-amp","/usr/share/nuxel-amp/nuxelamp","/usr/share/nuxel-amp/assets","/usr/share/nuxel-amp/lockscreen","/usr/share/licenses/nuxel-amp"):
         files[d]=(stat.S_IFDIR|0o755,b"")
     entries=[(p,*files[p]) for p in sorted(files)]
     raw=cpio(entries);payload=gzip.compress(raw,compresslevel=9,mtime=0)

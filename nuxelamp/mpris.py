@@ -2,6 +2,7 @@ from gi.repository import Gio, GLib
 ROOT="org.mpris.MediaPlayer2"
 PLAYER=ROOT+".Player"
 PATH="/org/mpris/MediaPlayer2"
+VISUAL="org.nuxel.Amp.Visualizer1"
 XML="""<node>
 <interface name="org.mpris.MediaPlayer2">
 <method name="Raise"/><method name="Quit"/>
@@ -24,6 +25,8 @@ XML="""<node>
 <property name="CanGoPrevious" type="b" access="read"/><property name="CanPlay" type="b" access="read"/>
 <property name="CanPause" type="b" access="read"/><property name="CanSeek" type="b" access="read"/>
 <property name="CanControl" type="b" access="read"/>
+</interface><interface name="org.nuxel.Amp.Visualizer1">
+<method name="GetFrame"><arg type="b" direction="out"/><arg type="s" direction="out"/><arg type="ay" direction="out"/><arg type="ay" direction="out"/></method>
 </interface></node>"""
 V=GLib.Variant
 class Mpris:
@@ -79,6 +82,8 @@ class Mpris:
     def method(self,c,s,p,i,n,args,inv):
         a=self.a; args=args.unpack()
         try:
+            if i==VISUAL and n=="GetFrame":
+                inv.return_value(V("(bsayay)",a.lock_frame()));return
             if i==ROOT:
                 if n=="Raise": a.activate()
                 elif n=="Quit": a.quit()

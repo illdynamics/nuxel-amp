@@ -1,4 +1,4 @@
-# Nuxel Amp v0.2.2 — Developer preview
+# Nuxel Amp v0.2.5 — Developer preview
 
 Native GTK4 classic-cyan audio player for Nuxel and Fedora. This preview
 retains Python/PyGObject with native GTK/GStreamer; Rust migration is
@@ -7,13 +7,13 @@ There is no PWA/browser runtime or Android userspace dependency.
 
 ## Install / upgrade
 ```
-sudo dnf install ./nuxel-amp-0.2.2-1.noarch.rpm
+sudo dnf install ./nuxel-amp-0.2.5-1.noarch.rpm
 nuxel-amp
 ```
 Unsigned, architecture-independent development RPM. Fedora's normal
 dependency resolution is needed. GTK/GStreamer runtime and actual RPM
 installation have not been tested in this build environment. The project
-owner reported v0.2.0 working on Nuxel; v0.2.2 still needs a device check. Run as the
+owner reported v0.2.0 working on Nuxel; v0.2.5 still needs a device check. Run as the
 graphical user, not root. Quit the old player before upgrading.
 
 Nuxel only: optional launcher registration:
@@ -25,14 +25,49 @@ Only apply if dry run identifies the expected launcher registry. This does
 not modify the security registry or audio policy. If the previous release
 was registered, the existing registration remains usable.
 
+## v0.2.5 — Beyond the Vortex
+- Six additional original fullscreen presets: **Event Horizon**, **Cyber Grid**,
+  **Quantum Bloom**, **Gravity Well**, **Acid Kaleidoscope**, **Pulse Nebula**.
+- Fourteen Studio presets in total, plus the five compact modes and Off.
+  Existing preset names, ordering, selection, library and settings are retained.
+- New effects use live PCM, spectrum and smoothed energy, with bounded vector
+  geometry and a two-pass neon stroke (no shader or framebuffer feedback).
+- The optional lock-screen companion now recognizes all 14 presets and draws
+  simplified, compact versions of the six additions. Upgrade the host using
+  `upgrade-024-to-025.patch`, and replace `amp-lockscreen.js`. Old host versions
+  cannot show the six new effects until upgraded; playback controls still work.
+- Reproduce rendered samples with `python tools/render_studio_previews.py OUTDIR`
+  (requires pycairo or cairocffi). Samples use generated test signals, not live
+  music or a running GTK window. CPU/battery performance remains to be measured.
+
+## v0.2.4 — Visualizer Studio
+- Press **Visualizer** or **F11** for an immersive canvas. Tap the canvas or
+  move the mouse to show preset picker, Back, seek, previous, play/pause,
+  next and stop controls. They hide after four seconds; Escape/F11 exits.
+  MENU → Auto-hide fullscreen controls disables this behavior.
+- Eight original presets: Neon Vortex, Plasma Tunnel, Electric Oscilloscope,
+  Spectrum City, Bass Reactor, Laser Lissajous, Aurora Trails, Retro Waterfall.
+  Uses the real 24-band FFT and bounded 128-sample mono PCM waveform via a
+  leaky, nonblocking GStreamer tap. Laser Lissajous uses a mono delay embedding.
+  CPU-rendered Cairo; no mandatory OpenGL/Android/third-party preset engine.
+  These are original effects, not actual MilkDrop/AVS/Poweramp preset support.
+- MENU → Lock-screen visualizer opts in to short PCM/FFT frame sharing over
+  the graphical user session D-Bus. Off by default. Nuxel companion patch is
+  needed; lock-screen canvas is compact, not a replacement for authentication.
+  The lease expires after 1.2 seconds without requests (plus up to 250ms timer).
+  The lock-screen companion polls at up to 10 Hz only while visible/playing.
+  Other processes on the same user bus can request the opted-in frame; this is
+  not a security boundary or general audio capture interface. No metadata or paths.
+- Existing classic VIS modes and local library preserved. No v0.2.3 source was
+  supplied, so this release is based on the available v0.2.2 archive.
+
 ## v0.2.2 — visualizations and lock-screen playback
 - Tap the mini analyzer to cycle Classic bars, Peak hold, Mirror, Waterfall,
   Radial and Off. Press **VIS** (or Ctrl+V) to open the larger visualizations
   panel and choose a mode. The same real GStreamer 24-band FFT drives both
   displays at up to 20 Hz; no randomly animated dummy bars. Off, inactive,
   unmapped and standard screensaver-locked windows stop analyzer messages.
-  The analyzer itself is still in the DSP chain. These are spectrum-based
-  effects, not a PCM oscilloscope or MilkDrop/AVS preset engine.
+  The analyzer itself is still in the DSP chain. These compact VIS modes are spectrum-based; the new fullscreen Studio adds PCM.
 - Play/paused tracks hold the application alive independently of the visible
   window. MENU → Hide player keeps playback and MPRIS running. Stop or Quit
   releases the playback hold. Standard session MPRIS controls do not require
@@ -104,7 +139,7 @@ python3 -m unittest discover -s tests -v
 Build conventional unsigned RPM on Fedora using the included spec:
 ```
 mkdir -p ~/rpmbuild/{SOURCES,SPECS}
-cp nuxel-amp-0.2.2.tar.gz ~/rpmbuild/SOURCES/
+cp nuxel-amp-0.2.5.tar.gz ~/rpmbuild/SOURCES/
 cp packaging/nuxel-amp.spec ~/rpmbuild/SPECS/
 rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
 ```

@@ -1,4 +1,4 @@
-# Optional custom Nuxel Home lock-screen integration (v0.2.2)
+# Optional custom Nuxel Home lock-screen integration (v0.2.5)
 
 The player already exports standard MPRIS on the graphical user's session bus.
 Phosh or any standard MPRIS client can use it without this patch. The supplied
@@ -75,3 +75,42 @@ Validation here: patch applied cleanly to the exact snapshot and JS passed
 Node syntax checking. Native WebKit host compilation, UI layout and physical
 lock/screen-off tests are pending. Keep the existing known-good OS build for
 rollback. No device or system authentication changes were performed here.
+
+## v0.2.4 visualizer extension
+Enable MENU → Lock-screen visualizer after deploying the updated companion.
+The card uses a compact 320×120 canvas and the currently selected fullscreen
+preset; it preserves Play/Pause and remains hidden when credentials are shown.
+It only polls while the lock screen is visible and display is on, using a
+bounded frame request and a short lease. The player returns 24 quantized FFT
+levels and 128 quantized mono PCM values; opt-in is off by default. Same-user
+session-bus clients can request those frames when enabled and playing, so
+this is not a security boundary. Do not expose this service on the system bus.
+No arbitrary commands, file access, metadata or authentication changes.
+
+Fresh Nuxel installation: use `nuxel-amp-lockscreen.patch` in the instructions
+above (checked against the mounted original Nuxel snapshot). If you already
+applied the earlier companion, try `upgrade-022-to-024.patch` instead; it was
+created against the old bridge adapted to this snapshot, so context may differ
+on your actual branch. Always run `git apply --check` first, and port manually
+if necessary. Replace `amp-lockscreen.js` in either case. The RPM includes these
+files under `/usr/share/nuxel-amp/lockscreen/` only as source, not applied.
+
+Device test: verify controls remain usable with preset off/on; display off,
+unlock and credential panel transitions hide the canvas, then verify the
+frame lease expires and the PCM tap shuts down. Test screen-off playback and
+pause/resume separately. The host still needs rebuilding and device tests.
+
+## v0.2.5 — 14-preset extension
+Fresh installs use the current `nuxel-amp-lockscreen.patch`. Hosts already on
+v0.2.4 use `upgrade-024-to-025.patch` instead. For v0.2.2 hosts, apply the
+historical `upgrade-022-to-024.patch` followed by `upgrade-024-to-025.patch`,
+checking each with `git apply --check` before application. In all cases replace
+`pwa/nuxel-home/js/amp-lockscreen.js` with the current companion file and rebuild
+and deploy the host and Home assets. The six new effects have compact renderers;
+old host builds reject unknown preset names rather than showing an incorrect
+visualization. Standard MPRIS playback controls are independent of these frames.
+The fresh patch was rebased onto the supplied snapshot, which has newer CSS
+and credential-gesture context than the historical patch. The upgrade was
+checked against an equivalently rebased v0.2.4 baseline; verify against your
+actual deployed branch before applying. Native host compile and physical
+device testing are still pending.

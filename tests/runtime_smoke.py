@@ -6,7 +6,7 @@ with tempfile.TemporaryDirectory() as temp:
     os.environ['XDG_DATA_HOME']=temp
     os.environ['GSETTINGS_BACKEND']='memory'
     from nuxelamp.app import Amp, Gio, GLib, Gst
-    from nuxelamp.mpris import ROOT, PLAYER, PATH
+    from nuxelamp.mpris import ROOT, PLAYER, PATH, VISUAL
     file=Path(temp)/'tone.wav'
     with wave.open(str(file),'wb') as f:
         f.setnchannels(1);f.setsampwidth(2);f.setframerate(16000)
@@ -48,7 +48,17 @@ with tempfile.TemporaryDirectory() as temp:
             app.engine.visual(True);app.visual_active=True
             until(lambda:any(len(v)==24 and max(v)>-60 for v in frames),'actual GStreamer spectrum messages')
             app.set_visual('Waterfall');app.toggle_visual();assert app.vis_expanded
+            app.toggle_studio();assert app.studio.opened
+            app.studio.hide();assert not app.studio.bottom.get_visible()
+            app.studio.reveal();assert app.studio.bottom.get_visible()
+            app.exit_studio();assert not app.studio.opened
             app.win.hide();app.visibility();assert app.playback_hold and not app.visual_active
+            assert not call(VISUAL,'GetFrame')[0]
+            app.lock_visual_enabled=True
+            frame=call(VISUAL,'GetFrame');assert frame[0] and len(frame[2])==24 and len(frame[3])==128
+            until(lambda:any(abs(v)>.04 for v in app.studio_state.wave),'real PCM samples',1)
+            until(lambda:not app.pcm_active,'lock frame lease expiry',3)
+            assert not app.visual_active
             assert status()=='Playing'
             call(PLAYER,'Pause');until(lambda:app.status=='Paused','MPRIS pause while hidden');assert status()=='Paused'
             assert app.playback_hold

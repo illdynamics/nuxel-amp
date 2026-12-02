@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.5 — 2026-12-02
+- Add six original fullscreen Studio presets: Event Horizon, Cyber Grid,
+  Quantum Bloom, Gravity Well, Acid Kaleidoscope and Pulse Nebula.
+- Keep all eight previous Studio presets and five compact modes, preserving IDs.
+- Extend the optional lock-screen renderer and host allowlist to all 14 presets.
+- Add a v0.2.4-to-v0.2.5 OS companion upgrade patch, geometry regression tests,
+  reproducible rendered previews and updated RPM/AppStream metadata.
+- No changes to authentication, audio routing, playback engine or suspend policy.
+
+## 0.2.4 — 2026-12-02
+- Dedicated fullscreen Visualizer button and F11/Escape navigation.
+- Eight original FFT/PCM-reactive presets and bounded waveform history.
+- Auto-hiding playback/seek controls, persistent preset and settings.
+- Optional lock-screen visualization via session-bus frame lease, updated
+  Nuxel Home companion and no automatic OS changes from RPM.
+- Extended runtime smoke tests; release metadata and packaging updated.
+- Based on available 0.2.2 source; no independent 0.2.3 changes merged.
+
 ## 0.2.2 — 2026-12-02
 
 - Add five real-spectrum visualizers, Off, a larger VIS panel, and mode persistence.
