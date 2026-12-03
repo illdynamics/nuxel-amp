@@ -1,0 +1,50 @@
+name: Promote verified v0.3.0 release to Latest
+on:
+  push:
+    branches: [release/promote-v0.3.0-latest]
+    paths: ['.github/workflows/promote-v030.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    if: github.repository == 'illdynamics/nuxel-amp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: 8d9fcc04ed25934e32d150492068e00bc42de1dd
+      RELEASE_ID: '467145416'
+      RUN_ID: '47013789096'
+    steps:
+      - name: Verify completed release build and promote existing release
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The owner requested Latest rather than a prerelease. This workflow
+          # changes only metadata of the already validated main release.
+          for i in $(seq 1 60); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > /tmp/amp-run.json
+            state=$(jq -r '.status' /tmp/amp-run.json)
+            attempt=$(jq -r '.run_attempt' /tmp/amp-run.json)
+            if [ "$state" = completed ] && [ "$attempt" -ge 2 ]; then break; fi
+            sleep 10
+          done
+          jq -e --arg sha "$EXPECTED_SHA" '.status=="completed" and .conclusion=="success" and .head_branch=="main" and .head_sha==$sha and .run_attempt>=2' /tmp/amp-run.json
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.3.0" | jq -e --arg sha "$EXPECTED_SHA" '.object.type=="commit" and .object.sha==$sha'
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > /tmp/amp-release.json
+          python - <<'PY'
+          import json
+          r=json.load(open('/tmp/amp-release.json'))
+          expected={'native-build-evidence.zip','nuxel-amp-0.3.0-1.fc43.noarch.rpm','nuxel-amp-0.3.0-1.fc43.src.rpm','nuxel-amp-0.3.0-macos-arm64.dmg','nuxel-amp-0.3.0-macos-arm64.pkg','nuxel-amp-0.3.0-macos-x86_64.dmg','nuxel-amp-0.3.0-macos-x86_64.pkg','nuxel-amp-0.3.0-windows-x64-setup.exe','nuxel-amp-0.3.0-windows-x64.msi','RELEASE-NOTES.md','release-trust-status.json','SHA256SUMS.txt'}
+          assert r['tag_name']=='v0.3.0' and not r['draft']
+          assert len(r['assets'])==len(expected)
+          assert {a['name'] for a in r['assets']}==expected
+          assert all(a['size']>0 and a['state']=='uploaded' for a in r['assets'])
+          PY
+          # Preserve the existing release notes (including signing warnings),
+          # all binaries, and the original source tag.
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F prerelease=false -F draft=false -f make_latest=true >/tmp/amp-promoted.json
+          jq -e '.tag_name=="v0.3.0" and .draft==false and .prerelease==false' /tmp/amp-promoted.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --argjson id "$RELEASE_ID" '.id==$id and .tag_name=="v0.3.0" and .draft==false and .prerelease==false'
+          echo 'v0.3.0 verified and promoted to Latest.'
