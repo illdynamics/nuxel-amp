@@ -61,7 +61,9 @@ class StudioView:
         if self.timeout:GLib.source_remove(self.timeout);self.timeout=0
     def reveal(self):
         if not self.opened:return
-        self.top.set_visible(True);self.bottom.set_visible(True);self.cancel()
+        if not self.top.get_visible():self.top.set_visible(True)
+        if not self.bottom.get_visible():self.bottom.set_visible(True)
+        self.cancel()
         if self.a.studio_autohide:self.timeout=GLib.timeout_add_seconds(4,self.hide)
     def hide(self):
         self.timeout=0
@@ -82,7 +84,7 @@ class StudioView:
         full=self.a.win.is_fullscreen()
         # Rasterize once at bounded resolution on Mac. Retina/fullscreen
         # software rendering no longer repeats huge vector strokes per frame.
-        factor=min(1.,960/width,540/height) if sys.platform=='darwin' else 1.
+        factor=min(1.,720/width,405/height) if sys.platform=='darwin' else 1.
         rw,rh=max(2,round(width*factor)),max(2,round(height*factor))
         key=(rw,rh,self.a.visual_frames,self.a.studio_preset,self.a.studio_state.phase,full)
         if self.frame_key!=key:

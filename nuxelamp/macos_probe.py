@@ -27,7 +27,7 @@ def run(progress=lambda stage: None):
         assert app.engine and app.win.get_decorated()
         assert app.mpris is None and app.session_lock is None
         assert len(PRESETS)==14
-        yield 'Native bridge registration',lambda:app.native_media is not None,60
+        yield 'Native bridge registration',lambda:app.native_media is not None and app.native_media.ready and app.native_media.last is not None,75
         output=OutputProbe(Gst,app.engine);app.vol.set_value(1.)
         original=app.engine.callback
         def event(kind,value):
@@ -96,7 +96,7 @@ def run(progress=lambda stage: None):
         yield 'Restored player mapping',lambda:app.root.get_mapped(),45
         dispatch(app,2)
         yield 'Pause',lambda:app.status=='Paused',45
-        yield 'Native paused state',lambda:app.native_media.last[0]==2,45
+        yield 'Native paused state',lambda:app.native_media.last is not None and app.native_media.last[0]==2,45
         app.play()
         yield 'Resume',lambda:app.status=='Playing',45
         app.stop();assert app.status=='Stopped'
@@ -122,7 +122,7 @@ def run(progress=lambda stage: None):
                 if not pred():
                     if time.monotonic()>=deadline:
                         pos,dur=app.engine.timing() if app.engine else (0,0)
-                        raise AssertionError(f'Timeout: {label} status={app.status} pos={pos:.2f} dur={dur:.2f} mapped={app.win.get_mapped()} fullscreen={app.win.is_fullscreen()} visual={app.visual_active} frames={app.visual_frames} pcm={app.pcm_active}')
+                        raise AssertionError(f'Timeout: {label} status={app.status} pos={pos:.2f} dur={dur:.2f} mapped={app.win.get_mapped()} fullscreen={app.win.is_fullscreen()} visual={app.visual_active} frames={app.visual_frames} pcm={app.pcm_active} bridge={getattr(app.native_media,"error","not started")} feedback={app.feedback.get_text()}')
                     return True
             current=next(steps)
             label,_,seconds=current

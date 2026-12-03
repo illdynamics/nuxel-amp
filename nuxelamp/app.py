@@ -1,8 +1,8 @@
 import json, os, sys, threading
 from pathlib import Path
-# Let GTK select the supported native renderer. The Studio's own small
-# Cairo surface is separate from the renderer for the full Retina window.
-# An explicitly configured GSK_RENDERER is still respected.
+# Cairo avoids driver-dependent Quartz/GL stalls on virtual Mac desktops.
+# The Studio raster workload is bounded; explicit renderer overrides still win.
+if sys.platform=='darwin':os.environ.setdefault('GSK_RENDERER','cairo')
 import gi
 gi.require_version("Gtk","4.0")
 gi.require_version("Gst","1.0")
@@ -97,11 +97,12 @@ class Amp(Gtk.Application):
         self.win.present(); self.visibility()
         if not LINUX and self.engine and not self.native_attempted:
             self.native_attempted=True
-            GLib.idle_add(self.start_native_media)
+            GLib.timeout_add(1,self.start_native_media)
     def start_native_media(self):
         try:
-            from .native_media import NativeMedia
-            self.native_media=NativeMedia(self);self.update_background()
+            from .native_media import NativeMedia,MacNativeMedia
+            bridge=MacNativeMedia if sys.platform=='darwin' else NativeMedia
+            self.native_media=bridge(self);self.update_background()
         except Exception as e:self.notice("Native media controls unavailable: "+str(e))
         return False
     def do_open(self,files,n_files,hint):
@@ -399,7 +400,7 @@ class Amp(Gtk.Application):
             if not visual:self.visual_state.reset();self.spectrum.queue_draw();self.bigvisual.queue_draw()
             if not pcm:self.studio_state.reset()
             if self.studio:self.studio.canvas.queue_draw()
-        if visual and not self.visual_timer:self.visual_timer=GLib.timeout_add(50,self.visual_tick)
+        if visual and not self.visual_timer:self.visual_timer=GLib.timeout_add(50,self.visual_tick,priority=GLib.PRIORITY_DEFAULT)
         if not visual and self.visual_timer:GLib.source_remove(self.visual_timer);self.visual_timer=0
         if on and not self.timer: self.timer=GLib.timeout_add(250,self.tick)
         if not on and self.timer: GLib.source_remove(self.timer); self.timer=0
@@ -519,10 +520,13 @@ class Amp(Gtk.Application):
     def tick(self):
         if not self.engine:return False
         p,d=self.engine.timing(); old=self.duration;self.duration=d or old
-        self.sync=True;self.seekbar.set_range(0,max(1,d));self.seekbar.set_value(p)
-        if self.studio:self.studio.update(p,d)
+        self.sync=True
+        if not self.studio or not self.studio.opened:
+            if self.seekbar.get_adjustment().get_upper()!=max(1,d):self.seekbar.set_range(0,max(1,d))
+            self.seekbar.set_value(p)
+            self.clock.set_text(timefmt(p))
+        elif self.studio.bottom.get_visible():self.studio.update(p,d)
         self.sync=False
-        self.clock.set_text(timefmt(p))
         if d and not old:
             if self.q.current:self.lib.metadata(self.q.current,self.title,self.artist,self.album,int(d))
             self.refresh();self.changed()

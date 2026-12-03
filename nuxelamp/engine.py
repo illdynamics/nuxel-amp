@@ -4,6 +4,7 @@ import sys
 import threading
 from collections import deque
 from .analysis_pcm import PCMAnalyzer, RATE
+from .timing_cache import TimingCache
 gi.require_version("Gst","1.0")
 from gi.repository import Gst
 Gst.init(None)
@@ -60,25 +61,36 @@ class Engine:
             ghost=Gst.GhostPad.new(name,e.get_static_pad(pad)); ghost.set_active(True); self.filter.add_pad(ghost)
         self.player.set_property("audio-filter",self.filter)
         self.bus=self.player.get_bus(); self.bus.add_signal_watch(); self.bus.connect("message",self.message)
+        self.timing_cache=TimingCache(self.query_timing) if sys.platform=="darwin" else None
     def make(self,name):
         e=Gst.ElementFactory.make(name)
         if not e: raise RuntimeError("Missing GStreamer plugin: "+name)
         return e
     def load(self,uri):
+        if self.timing_cache:self.timing_cache.reset()
         self.player.set_state(Gst.State.NULL)
         self.reset_pcm()
         self.bus.set_flushing(True); self.bus.set_flushing(False)
         self.player.set_property("uri",uri)
         self.play()
-    def play(self): self.player.set_state(Gst.State.PLAYING)
+    def play(self):
+        self.player.set_state(Gst.State.PLAYING)
+        if self.timing_cache:self.timing_cache.reset(True,self.timing_cache.get())
     def pause(self): self.player.set_state(Gst.State.PAUSED)
     def stop(self):
+        if self.timing_cache:self.timing_cache.reset()
         self.player.set_state(Gst.State.NULL)
         self.bus.set_flushing(True); self.bus.set_flushing(False)
-    def close(self): self.stop(); self.bus.remove_signal_watch()
+    def close(self):
+        self.stop();self.bus.remove_signal_watch()
+        if self.timing_cache:self.timing_cache.close()
     def seek(self,seconds):
-        return self.player.seek_simple(Gst.Format.TIME,Gst.SeekFlags.FLUSH|Gst.SeekFlags.KEY_UNIT,int(max(0,seconds)*Gst.SECOND))
+        result=self.player.seek_simple(Gst.Format.TIME,Gst.SeekFlags.FLUSH|Gst.SeekFlags.KEY_UNIT,int(max(0,seconds)*Gst.SECOND))
+        if result and self.timing_cache:self.timing_cache.reset(True,(max(0,seconds),self.timing_cache.get()[1]))
+        return result
     def timing(self):
+        return self.timing_cache.get() if self.timing_cache else self.query_timing()
+    def query_timing(self):
         a,p=self.player.query_position(Gst.Format.TIME); b,d=self.player.query_duration(Gst.Format.TIME)
         return (max(0,p)/Gst.SECOND if a else 0,max(0,d)/Gst.SECOND if b else 0)
     def volume(self,value): self.master.set_property("volume",max(0.,min(1.,float(value))))
