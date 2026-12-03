@@ -85,3 +85,16 @@ else
   /bin/ls -led "$app" "$app/Contents" "$app/Contents/MacOS" "$app/Contents/MacOS/Nuxel Amp" | tee "$out/macos-$arch-installed-permissions.txt"
   probe "macos-$arch-pkg-installed" "$app"
 fi
+
+# Trust evidence is emitted only after both native install probes finish.
+python - "$out" "$version" "$arch" "${AMP_MACOS_SIGNING:-0}" "$system_install" <<'PY'
+import hashlib,json,sys
+from pathlib import Path
+out=Path(sys.argv[1]);version,arch,mode,installed=sys.argv[2:]
+hashes={ext:hashlib.sha256((out/f'nuxel-amp-{version}-macos-{arch}.{ext}').read_bytes()).hexdigest() for ext in ('dmg','pkg')}
+signed=mode=='1'
+if signed:
+    for target in ('app','dmg','pkg'):
+        assert json.loads((out/f'macos-{arch}-{target}-notary.json').read_text()).get('status')=='Accepted'
+(out/f'macos-{arch}-release-trust.json').write_text(json.dumps({'Version':version,'Arch':arch,'Signed':signed,'VerifiedInstalls':['dmg','pkg'] if installed=='1' else [],'Hashes':hashes},indent=2)+'\n')
+PY
