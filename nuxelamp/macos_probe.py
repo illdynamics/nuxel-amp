@@ -62,9 +62,12 @@ def run(progress=lambda stage: None):
         before=app.visual_frames;drawn=app.studio.drawn_audio_frame
         yield 'Live Studio PCM and mapped redraws in fullscreen',lambda:live(before) and app.studio.drawn_audio_frame>drawn+2,45
         # Sustained cadence, not two lucky frames across a long timeout.
+        # Allow native Spaces transition/overlay layout to settle before measuring.
+        settled=time.monotonic()
+        yield 'Fullscreen transition settled',lambda:time.monotonic()-settled>=2,8
         start=time.monotonic();draws=app.studio.draw_count;frames_start=app.visual_frames
         packets=app.engine.pcm_packets;ticks=app.visual_ticks
-        yield 'Sustained Studio animation',lambda:time.monotonic()-start>=3,5
+        yield 'Sustained Studio animation',lambda:time.monotonic()-start>=5,8
         elapsed=time.monotonic()-start
         pcm_hz=(app.visual_frames-frames_start)/elapsed
         draw_hz=(app.studio.draw_count-draws)/elapsed
