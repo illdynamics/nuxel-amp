@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — 2026-12-03
+- Always enqueue dropped files, playlists and recursive folders, including native OS open events; retire stale autoplay-on-drop preference.
+- Pace Mac PCM into 20 ms chunks, reduce audio queue lead, cache bounded-resolution fullscreen rasterization and enforce sustained mapped draw/PCM cadence in native tests.
+- Require explicit Cairo, GTK4, HarfBuzz and complete PE signature evidence, and accepted Developer ID notarization plus both installed payload checks on each Mac architecture.
+- Derive release tag from source version; preserve main-only release creation, immutable tags, four native jobs, install tests and unsigned developer CI artifacts.
+- Public signing credentials are external prerequisites; no public-trust release claimed before verified native signing.
+
 ## 0.2.9 — 2026-12-03
 - Force the audio DSP filter on native sinks; explicit master gain and bounded streaming PCM capture.
 - Fullscreen visuals rather than fullscreen player; scaled canvas, reveal-on-motion controls and exit button.

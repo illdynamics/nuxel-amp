@@ -1,10 +1,10 @@
-# Nuxel Amp v0.2.9 — autonomous native release validation task
+# Nuxel Amp v0.3.0 — autonomous native release validation task
 
 You are working in the owner's real Nuxel Amp repository after extracting the
-v0.2.9 source archive. Build and verify actual installers for all three OSes.
+v0.3.0 source archive. Build and verify actual installers for all three OSes.
 Do not overwrite live-only changes; inspect git status/diff and integrate safely.
 Do not claim that existing recipes prove a native build. No new version bump
-without owner approval; all versioned release artifacts must be 0.2.9.
+without owner approval; all versioned release artifacts must be 0.3.0.
 
 ## Source and CI
 Read README, CHANGELOG, BUILD-REPORT, packaging/desktop/README, all three
@@ -62,10 +62,10 @@ rewriting the player. Preserve existing Linux behavior and all 14 Studio presets
 ## Release gates
 Run all workflows, inspect real logs, fix errors, rerun until green or record a
 specific external blocker. No fake artifacts, skipped tests or success labels
-for source-only builds. On a successful reviewed main build the gated draft workflow creates v0.2.9 and expects:
-- nuxel-amp-0.2.9-windows-x64-setup.exe and .msi (MSI omits -setup)
-- nuxel-amp-0.2.9-macos-arm64.dmg and .pkg
-- nuxel-amp-0.2.9-macos-x86_64.dmg and .pkg
+for source-only builds. On a successful reviewed main build the gated draft workflow creates v0.3.0 and expects:
+- nuxel-amp-0.3.0-windows-x64-setup.exe and .msi (MSI omits -setup)
+- nuxel-amp-0.3.0-macos-arm64.dmg and .pkg
+- nuxel-amp-0.3.0-macos-x86_64.dmg and .pkg
 - Fedora noarch RPM and SRPM (release may include .fc43)
 - SHA256SUMS.txt, dependency manifests, test logs and actual release evidence.
 Use branch builds first. Create the tag only once reviewed; do not delete or
@@ -78,4 +78,7 @@ what failed, files changed and remaining blockers. Update documentation and
 compatibility matrix with measured results rather than estimates.
 
 
-v0.2.9 additionally requires enqueue-only and opt-in autoplay drag/drop, dedicated fullscreen Studio with exit control, real output PCM gain/mute and mapped draw progress. Preserve the trusted Windows release gate and run release assembly on main. Optional Mac Developer ID/notary setup is documented in packaging/desktop/README.md; do not invent credentials or mark ad-hoc builds notarized.
+v0.3.0 additionally requires enqueue-only and opt-in autoplay drag/drop, dedicated fullscreen Studio with exit control, real output PCM gain/mute and mapped draw progress. Preserve the trusted Windows release gate and run release assembly on main. Optional Mac Developer ID/notary setup is documented in packaging/desktop/README.md; do not invent credentials or mark ad-hoc builds notarized.
+
+
+v0.3.0 release trust gate requires trusted timestamped Windows PE signatures including Cairo/GTK4/HarfBuzz and Apple Developer ID notarization evidence for both Mac architectures. All platform jobs remain; main assembly must run and report missing credentials, never bypass. Recursive folder drops must enqueue without selection/playback; require sustained Mac PCM and mapped render cadence.

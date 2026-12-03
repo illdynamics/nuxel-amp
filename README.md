@@ -2,7 +2,7 @@
   <img src="assets/org.nuxel.Amp.png" alt="Nuxel Amp logo" width="192">
 </p>
 
-# Nuxel Amp v0.2.9 — Cross-platform developer preview
+# Nuxel Amp v0.3.0 — Cross-platform developer preview
 
 Native GTK4 classic-cyan audio player for Nuxel and Fedora, with Windows and macOS port sources. This preview
 retains Python/PyGObject with native GTK/GStreamer; Rust migration is
@@ -11,7 +11,7 @@ There is no PWA/browser runtime or Android userspace dependency.
 
 ## Install / upgrade
 ```
-sudo dnf install ./nuxel-amp-0.2.9-1.noarch.rpm
+sudo dnf install ./nuxel-amp-0.3.0-1.noarch.rpm
 nuxel-amp
 ```
 Unsigned, architecture-independent development RPM. Fedora's normal
@@ -29,7 +29,16 @@ Only apply if dry run identifies the expected launcher registry. This does
 not modify the security registry or audio policy. If the previous release
 was registered, the existing registration remains usable.
 
-## v0.2.9 — Fullscreen visuals and reliable audio controls
+## v0.3.0 — Smooth Mac visuals, recursive queue and trusted distribution
+
+- Drop local audio files, playlists or entire folders to append compatible tracks in deterministic order. Folders are scanned recursively off the GTK thread; no symlink directories, unsupported files or automatic playback. The legacy autoplay-on-drop setting is retired. Native OS open events also enqueue. Existing playback and selection remain untouched.
+- Mac visualizers receive clocked 20 ms PCM chunks, a shorter main audio queue, and bounded 960 × 540 aspect-preserving cached Studio rasterization scaled to the fullscreen canvas. A sustained real-animation regression test requires at least 5 analyzed frames and 5 mapped draws per second over three seconds. Target is smooth real-time playback, not a guarantee of physical hardware frame rate.
+- Windows release validation explicitly requires HarfBuzz, Cairo, GTK4 and the player executable in the full signed PE inventory. Catalog-only trust on a build runner is not portable. Each installer is independently installed and probed.
+- macOS release validation requires both architectures to have Developer ID signatures, accepted app/DMG/PKG notarization, stapling, Gatekeeper checks, successful installation and exact installer hashes. 
+- Native development artifacts remain available without signing credentials. Main release assembly runs after all four platforms succeed and fails with explicit configuration blockers if either platform's trust is missing. No self-signed workaround, security changes or premature tag. See [desktop signing setup](packaging/desktop/README.md#macos-release-signing).
+- Verified baseline: v0.2.9 PR 46998551989 passed all four native jobs. v0.3.0 native CI and physical retest pending.
+
+## v0.2.9 — Fullscreen visuals and reliable audio controls (historical)
 
 - **Fullscreen visuals / F11:** opens Studio across the whole screen, not the player interface. Move the pointer or tap to reveal the preset picker, transport, volume and × Exit fullscreen; Escape/F11 or the cross returns to the player. Studio uses the entire canvas with aspect-preserving fullscreen zoom. Visualizer / Ctrl+F11 opens Studio in the current window.
 - Dragging files onto the playlist appends them without changing selection or playback by default. MENU → Select and autoplay newly dropped files restores the opt-in previous behavior. Settings persist.
@@ -61,9 +70,9 @@ was registered, the existing registration remains usable.
 
 | Platform | Target delivery | Verification |
 | --- | --- | --- |
-| Fedora / Nuxel | noarch RPM | v0.2.8 native CI passed; v0.2.9 pending |
-| Windows x64 | EXE and MSI | v0.2.8 native CI passed; v0.2.9 pending |
-| macOS arm64 / x86-64 | DMG and PKG | v0.2.8 native CI passed both; physical visualizer/volume defect reported; v0.2.9 pending |
+| Fedora / Nuxel | noarch RPM | v0.2.8 native CI passed; v0.2.9 PR CI passed; v0.3.0 pending |
+| Windows x64 | EXE and MSI | v0.2.8 native CI passed; v0.2.9 PR CI passed; v0.3.0 pending |
+| macOS arm64 / x86-64 | DMG and PKG | v0.2.8 native CI passed both; physical visualizer/volume defect reported; v0.2.9 PR CI passed; v0.3.0 pending |
 
 See [desktop build and installation guide](packaging/desktop/README.md) and
 [CI implementation prompt](docs/BUILD-DESKTOP-WORKFLOWS.md). Native installers
@@ -186,14 +195,14 @@ python3 -m unittest discover -s tests -v
 Build conventional unsigned RPM on Fedora using the included spec:
 ```
 mkdir -p ~/rpmbuild/{SOURCES,SPECS}
-cp nuxel-amp-0.2.9.tar.gz ~/rpmbuild/SOURCES/
+cp nuxel-amp-0.3.0.tar.gz ~/rpmbuild/SOURCES/
 cp packaging/nuxel-amp.spec ~/rpmbuild/SPECS/
 rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
 ```
 Install the required build dependencies on Fedora first.
 
 ## GitHub Actions
-Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.2.9` tag and prerelease draft only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
+Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.3.0` tag and prerelease draft only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
 The Fedora 43 workflow runs unit tests and a new Xvfb/private-session-D-Bus GTK/GStreamer smoke test, validates the desktop file, builds the
 noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
 **Actions → Build Nuxel Amp — Linux, Windows and macOS → Artifacts**. The Fedora build may include the

@@ -1,6 +1,6 @@
-# Windows and macOS build guide — 0.2.9
+# Windows and macOS build guide — 0.3.0
 
-**Status: v0.2.8 four-platform baseline passed (46994313091); v0.2.9 native validation pending.** All four platform jobs now share one workflow. No public signing or hardware validation is claimed.
+**Status: v0.2.9 four-platform baseline passed (46998551989); v0.3.0 native validation pending.** All four platform jobs now share one workflow. No public signing or hardware validation is claimed.
 
 ## Common source
 
@@ -48,8 +48,8 @@ powershell -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files 
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp/Nuxel Amp.exe` plus its `_internal` runtime (not a standalone single-file executable).
-- `artifacts/nuxel-amp-0.2.9-windows-x64-setup.exe` (Inno installer).
-- `artifacts/nuxel-amp-0.2.9-windows-x64.msi` (WiX installer).
+- `artifacts/nuxel-amp-0.3.0-windows-x64-setup.exe` (Inno installer).
+- `artifacts/nuxel-amp-0.3.0-windows-x64.msi` (WiX installer).
 
 Choose one installer type, not both; until cross-installer upgrade handling is
 implemented, uninstall the other type first. Both install per-machine and require
@@ -69,8 +69,8 @@ bash packaging/macos/build.sh
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp.app` (native bundle; keep contents intact).
-- `artifacts/nuxel-amp-0.2.9-macos-<arch>.dmg` (drag app to Applications).
-- `artifacts/nuxel-amp-0.2.9-macos-<arch>.pkg` (installs to /Applications).
+- `artifacts/nuxel-amp-0.3.0-macos-<arch>.dmg` (drag app to Applications).
+- `artifacts/nuxel-amp-0.3.0-macos-<arch>.pkg` (installs to /Applications).
 
 The app stores user data in `~/Library/Application Support/Nuxel Amp`. The build
 script verifies ad-hoc app signing, not Developer ID or notarization. Public
@@ -139,3 +139,7 @@ Default PR and unconfigured main builds remain ad-hoc signed developer previews.
 | AMP_MACOS_NOTARY_PASSWORD | App-specific notarization password |
 
 Never commit credentials or post them in chat. The main release runner imports both identities into a temporary keychain, signs nested Mach-O code and the outer app with hardened runtime, notarizes/staples the app, signs/notarizes/staples DMG and PKG, checks installed-app Gatekeeper assessment and emits per-architecture status evidence. It fails if enabled credentials or notarization fail; if not configured, it emits a clear ad-hoc status instead. No disabling Gatekeeper, removing quarantine or broad library-validation exemptions in the build. Signed mode requires a native test with actual owner credentials. Apple guide: https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution . Windows trusted release gate remains unchanged.
+
+## v0.3.0 release and runtime changes
+
+Drops always enqueue, including recursive directories; the old select/autoplay setting is removed. Mac uses paced 20 ms audio buffers and a bounded raster surface to reduce expensive Retina vector rendering; native tests require sustained cadence. All PE payloads including cairo.dll, gtk-4-1.dll and harfbuzz.dll must carry portable trusted timestamped signatures, not just the installer. Both macOS installers on both architectures must be notarized and installation-tested; release gate reports missing Windows or Mac identity configuration before creating the tag. Configure the signing identities using the Windows and macOS release signing sections above. If using Azure Artifact Signing, check Public Trust eligibility (EU organizations are supported; individual eligibility is region-limited) at https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart . Alternatively use a publicly trusted code-signing certificate/service. No private credentials should be sent in chat. After provisioning, run the desktop workflow on main; the source version determines the tag. PR release job is intentionally skipped. Do not manually create a tag for an unsigned build or disable Smart App Control/Gatekeeper. Ordinary SmartScreen reputation or enterprise policy may still affect signed software; physical testing remains required.
