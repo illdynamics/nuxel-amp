@@ -82,3 +82,8 @@ v0.3.0 additionally requires enqueue-only and opt-in autoplay drag/drop, dedicat
 
 
 v0.3.0 release trust gate requires trusted timestamped Windows PE signatures including Cairo/GTK4/HarfBuzz and Apple Developer ID notarization evidence for both Mac architectures. All platform jobs remain; main assembly must run and report missing credentials, never bypass. Recursive folder drops must enqueue without selection/playback; require sustained Mac PCM and mapped render cadence.
+
+
+**v0.3.0 release-policy exception (owner authorized):** missing Windows public-trust credentials and missing Mac Developer ID/notarization are warnings for this version's explicitly labeled developer preview, not blockers. The main workflow still requires all four native jobs, both installer probes on each desktop target, required DLL inventory and exact installer hashes. Configured signing must still succeed; false or inconsistent trust evidence fails. The release includes release-trust-status.json and accurate release notes, and publishes a prerelease from main. Subsequent versions retain strict signing by default. No Windows/macOS security controls are modified.
+
+Mac cadence retry keeps 5 Hz analyzed PCM and 5 FPS mapped redraw acceptance, logs both alongside packet and timer rates, and moves the 20 ms splitter before the tee. Native verification pending.

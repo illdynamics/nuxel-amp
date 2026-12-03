@@ -194,8 +194,11 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$tag" ]]; then
             echo "Tag does not match source version" >&2; exit 1
           fi
-          python packaging/verify-release.py collected release "$tag"
-      - name: Create tag and prerelease draft after verified Windows and macOS trust
+          args=()
+          # Explicit owner-approved exception for this version only. Future releases stay strict.
+          if [ "$tag" = v0.3.0 ]; then args+=(--allow-unsigned-preview); fi
+          python packaging/verify-release.py collected release "$tag" "${args[@]}"
+      - name: Create immutable tag and prerelease after validated native matrix
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -218,4 +221,5 @@ jobs:
             echo "Release already exists; no assets replaced."
             exit 0
           fi
-          gh release create "$tag" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes "Native CI build and installation smoke tests passed on the tagged commit. Developer preview; Windows Authenticode and installed payload signatures verified by CI. Smart App Control acceptance still requires testing on a protected Windows 11 PC; Both Mac architectures were signed, notarized, stapled and installation-tested. Physical audio, media keys, OS compatibility and trusted signing still require release-owner verification."
+          gh release create "$tag" release/* --verify-tag --prerelease --title "Nuxel Amp $tag" --notes-file release/RELEASE-NOTES.md
+          gh release view "$tag" --json tagName,isDraft,isPrerelease,assets

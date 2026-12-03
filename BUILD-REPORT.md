@@ -65,3 +65,9 @@ Runs 46987071179 and 46987080070 at 5b4e884: Windows/Fedora succeeded both times
 ## Windows 0xc0e90002 follow-up
 
 Owner reported HarfBuzz Bad Image on both MSI and EXE on a protected Windows PC. Earlier Windows Security popup and code are consistent with application-control trust rejection; exact affected-machine Code Integrity events remain uncollected. Existing hosted CI has no proven trusted signing identity. Added Azure Artifact Signing preparation, full PE signing inventory, installed byte/signature verification, and fail-closed release trust gate. Signing identity provisioning and protected PC retest remain external blockers; no local builds or security changes. The existing macOS/Fedora recipes are unchanged.
+
+## Mac cadence retry and release policy
+
+Run 47003685198 at 808a083: Windows/Fedora succeeded; both Mac frozen runtime probes failed PCM analysis below 5 Hz. Slider geometry warnings are separate. Move fixed-duration splitter before tee; unsynchronize the visual appsink and bound main queue to 80 ms, let GTK select native renderer, fix slider margins, avoid repeated Studio layout changes, and log separate PCM packet/UI timer/analysis/draw rates. The existing sustained 5 Hz/5 FPS gate remains. Native retest pending.
+
+**v0.3.0 release-policy exception (owner authorized):** missing Windows public-trust credentials and missing Mac Developer ID/notarization are warnings for this version's explicitly labeled developer preview, not blockers. The main workflow still requires all four native jobs, both installer probes on each desktop target, required DLL inventory and exact installer hashes. Configured signing must still succeed; false or inconsistent trust evidence fails. The release includes release-trust-status.json and accurate release notes, and publishes a prerelease from main. Subsequent versions retain strict signing by default. No Windows/macOS security controls are modified.

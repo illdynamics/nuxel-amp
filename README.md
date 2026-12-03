@@ -35,7 +35,7 @@ was registered, the existing registration remains usable.
 - Mac visualizers receive clocked 20 ms PCM chunks, a shorter main audio queue, and bounded 960 × 540 aspect-preserving cached Studio rasterization scaled to the fullscreen canvas. A sustained real-animation regression test requires at least 5 analyzed frames and 5 mapped draws per second over three seconds. Target is smooth real-time playback, not a guarantee of physical hardware frame rate.
 - Windows release validation explicitly requires HarfBuzz, Cairo, GTK4 and the player executable in the full signed PE inventory. Catalog-only trust on a build runner is not portable. Each installer is independently installed and probed.
 - macOS release validation requires both architectures to have Developer ID signatures, accepted app/DMG/PKG notarization, stapling, Gatekeeper checks, successful installation and exact installer hashes. 
-- Native development artifacts remain available without signing credentials. Main release assembly runs after all four platforms succeed and fails with explicit configuration blockers if either platform's trust is missing. No self-signed workaround, security changes or premature tag. See [desktop signing setup](packaging/desktop/README.md#macos-release-signing).
+- Native development artifacts remain available without signing credentials. Main release assembly runs after all four platforms succeed; the v0.3.0 owner-approved preview exception reports missing signing identities as warnings. No self-signed workaround, security changes or premature tag. See [desktop signing setup](packaging/desktop/README.md#macos-release-signing).
 - Verified baseline: v0.2.9 PR 46998551989 passed all four native jobs. v0.3.0 native CI and physical retest pending.
 
 ## v0.2.9 — Fullscreen visuals and reliable audio controls (historical)
@@ -202,7 +202,7 @@ rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
 Install the required build dependencies on Fedora first.
 
 ## GitHub Actions
-Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.3.0` tag and prerelease draft only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
+Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.3.0` tag and prerelease only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
 The Fedora 43 workflow runs unit tests and a new Xvfb/private-session-D-Bus GTK/GStreamer smoke test, validates the desktop file, builds the
 noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
 **Actions → Build Nuxel Amp — Linux, Windows and macOS → Artifacts**. The Fedora build may include the
@@ -219,3 +219,6 @@ target or physical-device outcome is asserted as measured.
 ### Windows 11 code integrity (0xc0e90002)
 
 A successful native CI build is not evidence that Smart App Control accepts unsigned DLLs. Both EXE/MSI install the same payload. For a trusted release, every PE payload (including HarfBuzz, GTK, GStreamer, Python extensions), both installers and Inno's uninstaller must be signed and timestamped; both installed copies are checked against the build's hashes. The main release gate now refuses unsigned Windows artifacts before tag creation. PR developer artifacts remain available. Configure a public-trust Azure Artifact Signing profile or a trusted certificate on the signing runner as described in [Windows signing setup](packaging/desktop/README.md#windows-release-signing). No changes to Windows security settings are required or performed.
+
+
+**v0.3.0 release-policy exception (owner authorized):** missing Windows public-trust credentials and missing Mac Developer ID/notarization are warnings for this version's explicitly labeled developer preview, not blockers. The main workflow still requires all four native jobs, both installer probes on each desktop target, required DLL inventory and exact installer hashes. Configured signing must still succeed; false or inconsistent trust evidence fails. The release includes release-trust-status.json and accurate release notes, and publishes a prerelease from main. Subsequent versions retain strict signing by default. No Windows/macOS security controls are modified.

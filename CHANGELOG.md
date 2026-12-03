@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.3.0 — 2026-12-03
+- Fix Mac cadence retry: split PCM before the leaky tee, clock only the main audio path, use GTK's native renderer selection, correct slider margins and report measured PCM/render/timer cadence. Keep the 5 Hz / 5 FPS minimum.
+- Owner-approved v0.3.0-only unsigned preview release exception; missing signing identities warn, installed payload/hash/runtime checks remain required and configured signing remains strict.
 - Always enqueue dropped files, playlists and recursive folders, including native OS open events; retire stale autoplay-on-drop preference.
 - Pace Mac PCM into 20 ms chunks, reduce audio queue lead, cache bounded-resolution fullscreen rasterization and enforce sustained mapped draw/PCM cadence in native tests.
 - Require explicit Cairo, GTK4, HarfBuzz and complete PE signature evidence, and accepted Developer ID notarization plus both installed payload checks on each Mac architecture.
