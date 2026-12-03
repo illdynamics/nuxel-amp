@@ -141,12 +141,24 @@ jobs:
         shell: bash -el {0}
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
+          AMP_MACOS_SIGNING: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && '1' || '0' }}
+          AMP_MACOS_APP_P12: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APP_P12 || '' }}
+          AMP_MACOS_APP_P12_PASSWORD: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APP_P12_PASSWORD || '' }}
+          AMP_MACOS_INSTALLER_P12: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_INSTALLER_P12 || '' }}
+          AMP_MACOS_INSTALLER_P12_PASSWORD: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_INSTALLER_P12_PASSWORD || '' }}
+          AMP_MACOS_APP_IDENTITY: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APP_IDENTITY || '' }}
+          AMP_MACOS_INSTALLER_IDENTITY: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_INSTALLER_IDENTITY || '' }}
+          AMP_MACOS_APPLE_ID: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APPLE_ID || '' }}
+          AMP_MACOS_TEAM_ID: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_TEAM_ID || '' }}
+          AMP_MACOS_NOTARY_PASSWORD: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_NOTARY_PASSWORD || '' }}
         run: |
           set -euo pipefail
           test "$(python -c 'import platform; print(platform.machine())')" = "$EXPECTED_ARCH"
           conda list --explicit > macos-deps.txt
           sudo -n true # Fail clearly if native installer testing cannot run.
-          bash -n packaging/macos/build.sh packaging/macos/verify-install.sh
+          for script in packaging/macos/build.sh packaging/macos/verify-install.sh packaging/macos/prepare-signing.sh; do bash -n "$script"; done
+          if [ "$AMP_MACOS_SIGNING" = 1 ]; then . packaging/macos/prepare-signing.sh; fi
+          python -m compileall -q nuxelamp tests
           python -m py_compile packaging/desktop/pyi_gstreamer.py
           mkdir -p artifacts
           cp macos-deps.txt artifacts/
@@ -167,7 +179,7 @@ jobs:
           if-no-files-found: ignore
   release:
     needs: [rpm, windows, macos]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/tags/v0.2.8')
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -177,28 +189,20 @@ jobs:
         with:
           path: collected
       - name: Verify release matrix and stage files
-        run: python packaging/verify-release.py collected release v0.2.8
-      - name: Create tag and prerelease draft after green trusted Windows build
+        run: |
+          set -euo pipefail
+          tag="v$(python -c 'from nuxelamp import __version__;print(__version__)')"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "Tag does not match source version" >&2; exit 1
+          fi
+          args=()
+          # Explicit owner-approved exception for this version only. Future releases stay strict.
+          if [ "$tag" = v0.3.0 ]; then args+=(--allow-unsigned-preview); fi
+          python packaging/verify-release.py collected release "$tag" "${args[@]}"
+      - name: Create immutable tag and prerelease after validated native matrix
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.2.8
-          # Never replace an existing tag. A later main push cannot mutate this release.
-          existing=$(git ls-remote --tags origin "refs/tags/$tag")
-          if [ -n "$existing" ]; then
-            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
-            if [ "$(git rev-parse "$tag^{commit}")" != "$GITHUB_SHA" ]; then
-              echo "Release tag already points to another commit; leaving it unchanged."
-              exit 0
-            fi
-          else
-            [ "$GITHUB_REF" = refs/heads/main ]
-            # Create an immutable version tag only for this successful main commit.
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
-          fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release already exists; no assets replaced."
-            exit 0
-          fi
-          gh release create "$tag" release/* --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes "Native CI build and installation smoke tests passed on the tagged commit. Developer preview; Windows Authenticode and installed payload signatures verified by CI. Smart App Control acceptance still requires testing on a protected Windows 11 PC; macOS is not notarized. Physical audio, media keys, OS compatibility and trusted signing still require release-owner verification."
+          tag="v$(python -c 'from nuxelamp import __version__;print(__version__)')"
+          bash packaging/publish-release.sh "$tag" release "$GITHUB_SHA"

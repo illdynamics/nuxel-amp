@@ -2,7 +2,7 @@
   <img src="assets/org.nuxel.Amp.png" alt="Nuxel Amp logo" width="192">
 </p>
 
-# Nuxel Amp v0.2.8 — Cross-platform developer preview
+# Nuxel Amp v0.3.0 — Cross-platform developer preview
 
 Native GTK4 classic-cyan audio player for Nuxel and Fedora, with Windows and macOS port sources. This preview
 retains Python/PyGObject with native GTK/GStreamer; Rust migration is
@@ -11,7 +11,7 @@ There is no PWA/browser runtime or Android userspace dependency.
 
 ## Install / upgrade
 ```
-sudo dnf install ./nuxel-amp-0.2.8-1.noarch.rpm
+sudo dnf install ./nuxel-amp-0.3.0-1.noarch.rpm
 nuxel-amp
 ```
 Unsigned, architecture-independent development RPM. Fedora's normal
@@ -29,7 +29,25 @@ Only apply if dry run identifies the expected launcher registry. This does
 not modify the security registry or audio policy. If the previous release
 was registered, the existing registration remains usable.
 
-## v0.2.8 — Live visualizers and desktop UX
+## v0.3.0 — Smooth Mac visuals, recursive queue and trusted distribution
+
+- Drop local audio files, playlists or entire folders to append compatible tracks in deterministic order. Folders are scanned recursively off the GTK thread; no symlink directories, unsupported files or automatic playback. The legacy autoplay-on-drop setting is retired. Native OS open events also enqueue. Existing playback and selection remain untouched.
+- Mac visualizers receive clocked 20 ms PCM chunks, a shorter main audio queue, and bounded 960 × 540 aspect-preserving cached Studio rasterization scaled to the fullscreen canvas. A sustained real-animation regression test requires at least 5 analyzed frames and 5 mapped draws per second over three seconds. Target is smooth real-time playback, not a guarantee of physical hardware frame rate.
+- Windows release validation explicitly requires HarfBuzz, Cairo, GTK4 and the player executable in the full signed PE inventory. Catalog-only trust on a build runner is not portable. Each installer is independently installed and probed.
+- macOS release validation requires both architectures to have Developer ID signatures, accepted app/DMG/PKG notarization, stapling, Gatekeeper checks, successful installation and exact installer hashes. 
+- Native development artifacts remain available without signing credentials. Main release assembly runs after all four platforms succeed; the v0.3.0 owner-approved preview exception reports missing signing identities as warnings. No self-signed workaround, security changes or premature tag. See [desktop signing setup](packaging/desktop/README.md#macos-release-signing).
+- Verified baseline: v0.2.9 PR 46998551989 passed all four native jobs. v0.3.0 native CI and physical retest pending.
+
+## v0.2.9 — Fullscreen visuals and reliable audio controls (historical)
+
+- **Fullscreen visuals / F11:** opens Studio across the whole screen, not the player interface. Move the pointer or tap to reveal the preset picker, transport, volume and × Exit fullscreen; Escape/F11 or the cross returns to the player. Studio uses the entire canvas with aspect-preserving fullscreen zoom. Visualizer / Ctrl+F11 opens Studio in the current window.
+- Dragging files onto the playlist appends them without changing selection or playback by default. MENU → Select and autoplay newly dropped files restores the opt-in previous behavior. Settings persist.
+- Force the DSP chain even for native audio sinks; explicit software master gain downstream of the visualizer tap fixes the missing native sink volume control. Analysis captures real PCM in a bounded streaming-thread buffer and the UI advances only on decoded samples.
+- Native CI measures actual output PCM gain/mute and checks live mapped Studio redraws, not just slider values or offscreen test renders. All fourteen presets remain.
+- Optional Developer ID signing and Apple notarization on main: sign nested code and both installer formats, notarize and staple, verify Gatekeeper. See [macOS release signing](packaging/desktop/README.md#macos-release-signing).
+- Baseline v0.2.8 PR run 46994313091 passed all four platform jobs; the owner reports Mac visuals and volume still defective on hardware. v0.2.9 native CI and hardware retest pending. Trusted Windows signing remains required for release assembly.
+
+## v0.2.8 — Live visualizers and desktop UX (historical)
 - Drop local audio or M3U/M3U8 files onto the playlist to append and play.
 - F11 or Fullscreen toggles the player window; Ctrl+F11 opens Visualizer Studio, Escape exits.
 - Both classic and Studio modes now use a bounded real PCM FFT and a 20 Hz UI timer independent of GStreamer spectrum message boxing. All 14 presets remain.
@@ -52,9 +70,9 @@ was registered, the existing registration remains usable.
 
 | Platform | Target delivery | Verification |
 | --- | --- | --- |
-| Fedora / Nuxel | noarch RPM | native Fedora CI passed on 5cb10d5; physical installation pending |
-| Windows x64 | EXE and MSI | native EXE/MSI build and install gate passed on 5743714 |
-| macOS arm64 / x86-64 | DMG and PKG | Intel DMG probe passed on 5743714; PKG install path failed; ARM64 cancelled |
+| Fedora / Nuxel | noarch RPM | v0.2.8 native CI passed; v0.2.9 PR CI passed; v0.3.0 pending |
+| Windows x64 | EXE and MSI | v0.2.8 native CI passed; v0.2.9 PR CI passed; v0.3.0 pending |
+| macOS arm64 / x86-64 | DMG and PKG | v0.2.8 native CI passed both; physical visualizer/volume defect reported; v0.2.9 PR CI passed; v0.3.0 pending |
 
 See [desktop build and installation guide](packaging/desktop/README.md) and
 [CI implementation prompt](docs/BUILD-DESKTOP-WORKFLOWS.md). Native installers
@@ -177,14 +195,14 @@ python3 -m unittest discover -s tests -v
 Build conventional unsigned RPM on Fedora using the included spec:
 ```
 mkdir -p ~/rpmbuild/{SOURCES,SPECS}
-cp nuxel-amp-0.2.8.tar.gz ~/rpmbuild/SOURCES/
+cp nuxel-amp-0.3.0.tar.gz ~/rpmbuild/SOURCES/
 cp packaging/nuxel-amp.spec ~/rpmbuild/SPECS/
 rpmbuild -ba ~/rpmbuild/SPECS/nuxel-amp.spec
 ```
 Install the required build dependencies on Fedora first.
 
 ## GitHub Actions
-Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.2.8` tag and unsigned prerelease draft only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
+Push this source tree (including `.github/workflows/`) to the repository. Branch builds upload native installers when successful; the green merged `main` build creates the immutable `v0.3.0` tag and prerelease only if every required job and artifact gate passes. A manual/tag rerun cannot move an existing tag or overwrite an existing release.
 The Fedora 43 workflow runs unit tests and a new Xvfb/private-session-D-Bus GTK/GStreamer smoke test, validates the desktop file, builds the
 noarch RPM and SRPM using `rpmbuild`, and uploads checksums and packages under
 **Actions → Build Nuxel Amp — Linux, Windows and macOS → Artifacts**. The Fedora build may include the
@@ -200,4 +218,12 @@ target or physical-device outcome is asserted as measured.
 
 ### Windows 11 code integrity (0xc0e90002)
 
-A successful native CI build is not evidence that Smart App Control accepts unsigned DLLs. Both EXE/MSI install the same payload. For a trusted v0.2.8 release, every PE payload (including HarfBuzz, GTK, GStreamer, Python extensions), both installers and Inno's uninstaller must be signed and timestamped; both installed copies are checked against the build's hashes. The main release gate now refuses unsigned Windows artifacts before tag creation. PR developer artifacts remain available. Configure a public-trust Azure Artifact Signing profile or a trusted certificate on the signing runner as described in [Windows signing setup](packaging/desktop/README.md#windows-release-signing). No changes to Windows security settings are required or performed.
+A successful native CI build is not evidence that Smart App Control accepts unsigned DLLs. Both EXE/MSI install the same payload. For a trusted release, every PE payload (including HarfBuzz, GTK, GStreamer, Python extensions), both installers and Inno's uninstaller must be signed and timestamped; both installed copies are checked against the build's hashes. The main release gate now refuses unsigned Windows artifacts before tag creation. PR developer artifacts remain available. Configure a public-trust Azure Artifact Signing profile or a trusted certificate on the signing runner as described in [Windows signing setup](packaging/desktop/README.md#windows-release-signing). No changes to Windows security settings are required or performed.
+
+
+**v0.3.0 release-policy exception (owner authorized):** missing Windows public-trust credentials and missing Mac Developer ID/notarization are warnings for this version's explicitly labeled developer preview, not blockers. The main workflow still requires all four native jobs, both installer probes on each desktop target, required DLL inventory and exact installer hashes. Configured signing must still succeed; false or inconsistent trust evidence fails. The release includes release-trust-status.json and accurate release notes, and publishes a prerelease from main. Subsequent versions retain strict signing by default. No Windows/macOS security controls are modified.
+
+
+### v0.3.0 Mac cadence and release retry
+
+Latest retry 47006382824: ARM64 delivered 49.81 PCM packets/s but GTK timer/analysis ran at 0.43 Hz and actual draws at 0.21 FPS. Intel timed out registering MediaPlayer. Keep audio splitter before tee; move Mac GStreamer position/duration queries to generation-guarded cache worker and MediaPlayer registration, publication and sleep assertions to bounded serial worker with retry/ack and actual error reporting. GTK reads snapshots, dispatches controls and draws without native IPC; restore Cairo window renderer default, shrink raster to 720×405, avoid hidden player redraw/layout work. Require actual ≥5 Hz analysis and ≥5 FPS mapped redraws over five seconds after fullscreen settles; native MediaPlayer registration/publication remains required. Worker regression tests added. Native CI and physical retest pending. Main-only release assembly verifies all four targets, then creates the tag on the validated main commit, stages a draft, verifies uploaded asset manifest and publishes; interrupted drafts on that same commit may resume. No existing v0.3.0 tag/release found at inspection. Owner-approved unsigned v0.3.0 preview exception remains; OS trust issues are not fixed.

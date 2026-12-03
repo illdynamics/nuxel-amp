@@ -20,7 +20,7 @@ from pathlib import Path
 REQUIRED = ('coreelements', 'typefindfunctions', 'playback', 'audioparsers', 'isomp4',
             'spectrum', 'audiofx', 'audioconvert', 'audioresample', 'autodetect',
             'wavparse', 'ogg', 'vorbis', 'mpg123', 'libav',
-            'osxaudio' if sys.platform == 'darwin' else 'wasapi')
+            'osxaudio' if sys.platform == 'darwin' else 'wasapi') + (('audiobuffersplit',) if sys.platform == 'darwin' else ())
 
 
 def contents_root(app):

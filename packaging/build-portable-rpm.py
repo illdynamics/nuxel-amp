@@ -5,7 +5,7 @@ For production use the accompanying spec with Fedora rpmbuild instead.
 import gzip, hashlib, struct, stat, sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-NAME="nuxel-amp"; VERSION="0.2.8"; RELEASE="1"; EPOCH=1796208000
+NAME="nuxel-amp"; VERSION="0.3.0"; RELEASE="1"; EPOCH=1796208000
 def digest(b,algo="sha256"):return hashlib.new(algo,b).hexdigest()
 def header(tags,region):
     data=bytearray(); idx=[]

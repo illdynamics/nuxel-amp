@@ -17,6 +17,7 @@ def run(progress=lambda stage: None):
     progress('Importing GTK/GStreamer')
     from .app import Amp, GLib, Gst, HOME, LINUX, Gdk, Gio
     from .studio import PRESETS
+    from .probe_audio import OutputProbe
     assert not LINUX, 'Use tests/runtime_smoke.py for Linux'
     tone=Path(HOME)/'tone test é.wav'
     tone.parent.mkdir(parents=True,exist_ok=True)
@@ -41,8 +42,7 @@ def run(progress=lambda stage: None):
             assert len(PRESETS)==14
             progress('Native bridge registration')
             until(lambda:app.native_media is not None,'native media bridge')
-            sink=Gst.ElementFactory.make('fakesink'); assert sink
-            sink.set_property('sync',True); app.engine.player.set_property('audio-sink',sink)
+            output=OutputProbe(Gst,app.engine);app.vol.set_value(1.)
             original=app.engine.callback
             def event(kind,value):
                 if kind=='spectrum':spectrum.append(value)
@@ -52,14 +52,29 @@ def run(progress=lambda stage: None):
             progress('Clocked WAV playback')
             files=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(tone))])
             assert app.file_drop.emit('drop',files,0.,0.), 'native file drop rejected'
-            assert len(app.q.items)==1
+            until(lambda:not app.drop_busy and len(app.q.items)==1,'dropped file enqueued')
+            assert app.q.index==-1 and app.selected() is None and not app.wants_play
+            app.play()
             until(lambda:app.status=='Playing','WAV decode')
+            until(output.ready,'real output PCM at full gain');reference=output.reference()
+            generation=app.generation;selected=app.selected()
+            assert app.file_drop.emit('drop',files,0.,0.)
+            until(lambda:not app.drop_busy and len(app.q.items)==2,'second drop enqueued')
+            assert app.generation==generation and app.selected()==selected and app.q.index==0
             progress('Live compact spectrum from production visual timer')
             until(lambda:app.visual_timer and max(app.visual_state.levels)>.1,'live spectrum')
             progress('Studio render and transport controls')
-            app.toggle_studio(); assert app.studio.opened
-            phase=app.studio_state.phase
-            until(lambda:app.studio_state.phase!=phase and max(map(abs,app.studio_state.wave))>.02,'live Studio PCM/phase')
+            app.toggle_fullscreen(); assert app.studio.opened and app.studio.fullscreen_requested
+            until(lambda:app.win.is_fullscreen(),'native visualizer fullscreen')
+            rendered=app.studio.drawn_audio_frame;phase=app.studio_state.phase
+            until(lambda:app.studio_state.phase!=phase and app.studio.drawn_audio_frame>rendered+2 and max(map(abs,app.studio_state.wave))>.02,'live mapped Studio redraws/PCM')
+            progress('Real PCM master gain and mute')
+            app.studio.volume.set_value(.25);output.clear()
+            until(lambda:output.matches(reference,.25),'quarter-volume output PCM')
+            app.vol.set_value(0.);output.clear()
+            until(lambda:output.matches(reference,0.),'muted output PCM')
+            app.vol.set_value(.8);output.clear()
+            until(lambda:output.matches(reference,.8),'restored volume output PCM')
             waves=[list(app.studio_state.wave)]
             visual_frames=len(app.visual_state.history)
             assert visual_frames>=1
@@ -79,13 +94,23 @@ def run(progress=lambda stage: None):
                 images.add(hashlib.sha256(bytes(surface.get_data())).hexdigest())
             assert len(images)==len(PRESETS), 'Studio presets produced identical rendered frames'
             app.studio.hide(); assert not app.studio.bottom.get_visible()
-            app.studio.reveal(); app.exit_studio()
-            app.toggle_fullscreen();app.escape_view()
+            app.studio.reveal(); assert app.studio.exit_button.get_visible();app.studio.exit_button.emit('clicked')
+            until(lambda:not app.win.is_fullscreen() and not app.studio.opened,'exit fullscreen to player')
             from .native_media import dispatch
             dispatch(app,2);until(lambda:app.status=='Paused','pause')
             until(lambda:app.native_media.last[0]==2,'native paused state')
             app.play();until(lambda:app.status=='Playing','resume')
             app.stop();assert app.status=='Stopped'
+            folder=tone.parent/'drop-folder'; nested=folder/'nested';nested.mkdir(parents=True,exist_ok=True)
+            import shutil
+            shutil.copyfile(tone,folder/'a.wav');shutil.copyfile(tone,nested/'b.WAV')
+            (nested/'skip.txt').write_text('not audio')
+            generation=app.generation;selected=app.selected();index=app.q.index
+            folders=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(folder))])
+            assert app.file_drop.emit('drop',folders,0.,0.)
+            until(lambda:not app.drop_busy and len(app.q.items)==4,'recursive folder enqueue')
+            assert app.generation==generation and app.q.index==index and app.selected()==selected and not app.wants_play
+            assert app.q.items[-2].endswith('/a.wav') and app.q.items[-1].endswith('/b.WAV')
             completed.append((len(waves),visual_frames))
         except BaseException as e:errors.append(e)
         finally:app.quit()

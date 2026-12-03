@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0 — 2026-12-03
+- Isolate Mac pipeline position queries and native MediaPlayer IPC from GTK, preserve acknowledged metadata and real 5 Hz/5 FPS gate, add bounded worker regression tests.
+- Main-only release publication stages and validates uploaded assets before publishing; fail clearly on tag conflicts and resume incomplete same-commit drafts.
+- Fix Mac cadence retry: split PCM before the leaky tee, clock only the main audio path, use GTK's native renderer selection, correct slider margins and report measured PCM/render/timer cadence. Keep the 5 Hz / 5 FPS minimum.
+- Owner-approved v0.3.0-only unsigned preview release exception; missing signing identities warn, installed payload/hash/runtime checks remain required and configured signing remains strict.
+- Always enqueue dropped files, playlists and recursive folders, including native OS open events; retire stale autoplay-on-drop preference.
+- Pace Mac PCM into 20 ms chunks, reduce audio queue lead, cache bounded-resolution fullscreen rasterization and enforce sustained mapped draw/PCM cadence in native tests.
+- Require explicit Cairo, GTK4, HarfBuzz and complete PE signature evidence, and accepted Developer ID notarization plus both installed payload checks on each Mac architecture.
+- Derive release tag from source version; preserve main-only release creation, immutable tags, four native jobs, install tests and unsigned developer CI artifacts.
+- Public signing credentials are external prerequisites; no public-trust release claimed before verified native signing.
+
+## 0.2.9 — 2026-12-03
+- Force the audio DSP filter on native sinks; explicit master gain and bounded streaming PCM capture.
+- Fullscreen visuals rather than fullscreen player; scaled canvas, reveal-on-motion controls and exit button.
+- Enqueue dropped files by default; optional persisted select/autoplay setting.
+- Validate real output gain/mute and live mapped Studio redraws on native CI. Preserve all 14 presets.
+- Optional Developer ID application/installer signing, notarization, stapling and Gatekeeper checks on main.
+- Retain the unified four-platform CI and v0.2.9 main release gate.
+
+
 ## 0.2.8 — 2026-12-02
 - Add optional owner-provisioned Azure Artifact Signing via OIDC on main, verify all PE signatures/timestamps and both installed payload hashes, and block unsigned Windows release assembly without blocking developer CI artifacts.
 - Stabilize macOS Studio entry: explicit native fullscreen toggle, default Cairo renderer (override supported), clocked PCM tap and normal GTK-loop runtime probe with live-frame evidence in fullscreen.

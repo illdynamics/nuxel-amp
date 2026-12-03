@@ -39,7 +39,9 @@ if ($env:AMP_SIGN_DLIB -or $env:AMP_SIGN_METADATA) {
 function Sign-AmpFile([string]$Path) {
     if (-not $Signer) { return }
     $sig = Get-AuthenticodeSignature -LiteralPath $Path
-    if ($sig.Status -ne 'Valid' -or -not $sig.TimeStamperCertificate) {
+    # Catalog-only signatures on CI do not travel with copied DLLs.
+    # Require a verifiable embedded signature, or sign the actual PE bytes.
+    if ($sig.Status -ne 'Valid' -or -not $sig.TimeStamperCertificate -or $sig.SignatureType.ToString() -ne 'Authenticode') {
         Run-Checked $Signer ($SignArgs + @($Path))
     }
     Run-Checked $Signer @('verify','/pa',$Path)
@@ -61,7 +63,9 @@ function Test-PE([string]$Path) {
     finally { $stream.Dispose() }
 }
 $Binaries = @(Get-ChildItem $Bundle -Recurse -File | Where-Object { Test-PE $_.FullName })
-if (-not ($Binaries | Where-Object Name -eq 'harfbuzz.dll')) { throw 'Expected bundled HarfBuzz DLL missing' }
+foreach ($required in @('harfbuzz.dll','cairo.dll','gtk-4-1.dll','Nuxel Amp.exe')) {
+    if (-not ($Binaries | Where-Object Name -eq $required)) { throw "Required PE payload missing: $required" }
+}
 foreach ($Binary in $Binaries) { Sign-AmpFile $Binary.FullName }
 $Inventory = @($Binaries | ForEach-Object {
     $sig = Get-AuthenticodeSignature -LiteralPath $_.FullName

@@ -1,13 +1,13 @@
 import json, os, sys, threading
 from pathlib import Path
-# Quartz GPU rendering can stall in virtualized/remote Mac desktops.
-# Use the supported software renderer by default; an explicit user override wins.
+# Cairo avoids driver-dependent Quartz/GL stalls on virtual Mac desktops.
+# The Studio raster workload is bounded; explicit renderer overrides still win.
 if sys.platform=='darwin':os.environ.setdefault('GSK_RENDERER','cairo')
 import gi
 gi.require_version("Gtk","4.0")
 gi.require_version("Gst","1.0")
 from gi.repository import Gtk, Gdk, Gio, GLib, Gst, Pango
-from .model import Queue, Library, EXTENSIONS, local_path, uri, label, playlist_read, playlist_write, scan, atomic_write
+from .model import Queue, Library, EXTENSIONS, local_path, uri, label, playlist_read, playlist_write, scan, atomic_write, dropped_tracks
 from .engine import Engine, FREQS
 from .mpris import Mpris
 from .interruption import Interruption
@@ -46,9 +46,9 @@ def scale(lo,hi,step,value,vertical=False):
 class Amp(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.nuxel.Amp",flags=Gio.ApplicationFlags.HANDLES_OPEN | (Gio.ApplicationFlags.FLAGS_NONE if LINUX else Gio.ApplicationFlags.NON_UNIQUE))
-        self.q=Queue(); self.win=None; self.engine=None; self.mpris=None; self.timer=0; self.visual_timer=0; self.visual_frames=0
+        self.q=Queue(); self.win=None; self.engine=None; self.mpris=None; self.timer=0; self.visual_timer=0; self.visual_frames=0; self.visual_ticks=0
         self.status="Stopped"; self.title="No track loaded"; self.artist=""; self.album=""; self.duration=0; self.generation=0
-        self.volume=.8; self.sync=False; self.scan_busy=False
+        self.volume=.8; self.sync=False; self.scan_busy=False; self.drop_busy=False; self.drop_pending=[]
         self.visual_state=VisualState(); self.visual_mode=MODES[0]; self.session_lock=None
         self.session_locked=False; self.visual_active=False; self.playback_hold=False; self.suspend_cookie=0; self.suspend_attempted=False
         self.keep_awake=True; self.vis_expanded=False; self.loaded=False
@@ -65,6 +65,7 @@ class Amp(Gtk.Application):
         self.visual_mode=self.cfg.get("visual_mode",MODES[0])
         if self.visual_mode not in MODES:self.visual_mode=MODES[0]
         self.keep_awake=bool(self.cfg.get("keep_awake_playing",True))
+        self.cfg.pop("drop_autoplay",None) # Retire legacy autoplay-on-drop preference.
         self.studio_preset=self.cfg.get("studio_preset",STUDIO_PRESETS[0])
         if self.studio_preset not in STUDIO_PRESETS:self.studio_preset=STUDIO_PRESETS[0]
         self.studio_autohide=bool(self.cfg.get("studio_autohide",True));self.lock_visual_enabled=bool(self.cfg.get("lock_visual_enabled",False))
@@ -96,15 +97,16 @@ class Amp(Gtk.Application):
         self.win.present(); self.visibility()
         if not LINUX and self.engine and not self.native_attempted:
             self.native_attempted=True
-            GLib.idle_add(self.start_native_media)
+            GLib.timeout_add(1,self.start_native_media)
     def start_native_media(self):
         try:
-            from .native_media import NativeMedia
-            self.native_media=NativeMedia(self);self.update_background()
+            from .native_media import NativeMedia,MacNativeMedia
+            bridge=MacNativeMedia if sys.platform=='darwin' else NativeMedia
+            self.native_media=bridge(self);self.update_background()
         except Exception as e:self.notice("Native media controls unavailable: "+str(e))
         return False
     def do_open(self,files,n_files,hint):
-        self.activate(); self.add_paths([f.get_uri() for f in files],True)
+        self.activate(); self.enqueue_drop([f.get_path() for f in files if f.get_path()])
     def do_shutdown(self):
         self.scan_stop.set()
         if self.studio:self.studio.cancel()
@@ -162,8 +164,7 @@ class Amp(Gtk.Application):
         opts.append(button("VIS",self.toggle_visual,"Large visualizer (Ctrl+V)"))
         self.tabs=box(); self.tabs.append(button("PLAYLIST",lambda:self.switch_pane("playlist"))); self.tabs.append(button("EQUALIZER",lambda:self.switch_pane("eq"))); self.tabs.append(button("LIBRARY",self.library)); root.append(self.tabs)
         views=box(); launch=button("Visualizer",self.toggle_studio,"Audio-reactive studio (Ctrl+F11)");launch.set_hexpand(True);views.append(launch)
-        self.fullscreen_button=button("Fullscreen",self.toggle_fullscreen,"Toggle fullscreen (F11)");views.append(self.fullscreen_button);root.append(views)
-        self.win.connect("notify::fullscreened",lambda *_:self.fullscreen_button.set_label("Exit fullscreen" if self.win.is_fullscreen() else "Fullscreen"))
+        self.fullscreen_button=button("Fullscreen visuals",self.toggle_fullscreen,"Fullscreen Visualizer Studio (F11)");views.append(self.fullscreen_button);root.append(views)
         lower=Gtk.ScrolledWindow(vexpand=True); lower.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
         self.panels=box(True,6); lower.set_child(self.panels); root.append(lower)
         self.vispanel,h=self.panel("Visualizations"); self.panels.append(self.vispanel)
@@ -197,9 +198,9 @@ class Amp(Gtk.Application):
         tools=box(); tools.append(button("ADD",lambda:self.chooser("files"),"Add audio files")); tools.append(button("REM",self.remove,"Remove selected track")); tools.append(button("CLEAR",self.clear,"Clear queue")); tools.append(button("SAVE",lambda:self.chooser("save"),"Export M3U8")); p.append(tools)
         tools=box(); tools.append(button("FOLDER",lambda:self.chooser("folder"),"Scan music folder")); tools.append(button("M3U",lambda:self.chooser("playlist"),"Import playlist")); tools.append(button("LIBRARY",self.library,"Search library")); p.append(tools)
         self.count=text("0 tracks","muted"); p.append(self.count)
-        p.append(text("Drop local music files here to play","muted"))
+        self.drop_hint=text("","muted");p.append(self.drop_hint);self.update_drop_hint()
         self.file_drop=Gtk.DropTarget.new(Gdk.FileList.__gtype__,Gdk.DragAction.COPY)
-        self.file_drop.connect("drop",self.drop_files);p.add_controller(self.file_drop)
+        self.file_drop.connect("drop",self.drop_files);self.file_drop.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);p.add_controller(self.file_drop)
         self.feedback=text("Ready • local playback","muted"); self.feedback.set_wrap(True); root.append(self.feedback)
         self.refresh()
         self.switch_pane("playlist"); self.studio=StudioView(self); GLib.idle_add(self.adapt)
@@ -210,7 +211,7 @@ class Amp(Gtk.Application):
         mobile=width<500
         if mobile==self.mobile:return False
         self.mobile=mobile
-        self.list.set_single_click_activate(mobile)
+        self.list.set_single_click_activate(mobile and LINUX)
         self.tabs.set_visible(mobile)
         if mobile:self.win.add_css_class("touch")
         else:self.win.remove_css_class("touch")
@@ -238,20 +239,45 @@ class Amp(Gtk.Application):
             self.vis_expanded=True; self.vispanel.set_visible(True)
             self.eqpanel.set_visible(False); self.playlistpanel.set_visible(False)
         self.visibility()
+    def update_drop_hint(self):
+        self.drop_hint.set_text("Drop files or folders to enqueue • never autoplay")
     def drop_files(self,target,files,x=0,y=0):
         if not isinstance(files,Gdk.FileList):return False
-        paths=[]
-        for f in files.get_files():
-            path=f.get_path()
-            if path and Path(path).suffix.lower() in EXTENSIONS | {".m3u",".m3u8"}:
-                paths.append(path)
-        before=len(self.q.items)
-        if paths:self.add_paths(paths,True)
-        return len(self.q.items)>before
+        return self.enqueue_drop([f.get_path() for f in files.get_files() if f.get_path()])
+    def enqueue_drop(self,paths):
+        if not paths or len(self.q.items)>=QUEUE_LIMIT:return False
+        # The same path serves native OS open events and playlist drops.
+        # Resolve large trees off the GTK thread, FIFO across separate drops.
+        self.drop_pending.append(tuple(paths))
+        self.start_drop()
+        return True
+    def start_drop(self):
+        if self.drop_busy or not self.drop_pending or self.scan_stop.is_set():return
+        paths=self.drop_pending.pop(0)
+        self.drop_busy=True
+        room=max(0,QUEUE_LIMIT-len(self.q.items))
+        def work():
+            tracks=dropped_tracks(paths,room)
+            if not self.scan_stop.is_set():GLib.idle_add(self.finish_drop,tracks)
+        threading.Thread(target=work,daemon=True).start()
+    def finish_drop(self,tracks):
+        self.drop_busy=False
+        if self.scan_stop.is_set():return False
+        tracks=tracks[:max(0,QUEUE_LIMIT-len(self.q.items))]
+        if tracks:
+            self.lib.add(tracks)
+            self.q.items.extend(tracks)
+            # Append rows without resetting the list or selecting a new track.
+            self.refresh(preserve_selection=True,append_only=True)
+            self.save();self.changed()
+            self.notice(f"Enqueued {len(tracks)} tracks")
+        else:self.notice("No compatible files to enqueue, or queue full")
+        self.start_drop()
+        return False
     def toggle_fullscreen(self):
-        if not self.win:return
-        if self.win.is_fullscreen():self.win.unfullscreen()
-        else:self.win.fullscreen()
+        if not self.win or not self.studio:return
+        if self.studio.opened and (self.studio.fullscreen_requested or self.win.is_fullscreen()):self.studio.close()
+        else:self.studio.show(fullscreen=True)
     def escape_view(self):
         if self.studio and self.studio.opened:self.exit_studio()
         elif self.win and self.win.is_fullscreen():self.win.unfullscreen()
@@ -289,7 +315,8 @@ class Amp(Gtk.Application):
         b.append(awake)
         b.append(button("Visualizations (Ctrl+V)",lambda:(w.close(),self.toggle_visual())))
         b.append(button("Visualizer Studio (Ctrl+F11)",lambda:(w.close(),self.toggle_studio())))
-        b.append(button("Toggle fullscreen (F11)",lambda:(w.close(),self.toggle_fullscreen())))
+        b.append(button("Fullscreen visuals (F11)",lambda:(w.close(),self.toggle_fullscreen())))
+        b.append(text("Dropped files and folders always enqueue; press Play to start."))
         for label_,attr in [("Auto-hide fullscreen controls", "studio_autohide"),("Lock-screen visualizer (Nuxel OS patch)","lock_visual_enabled")]:
             if attr=="lock_visual_enabled" and not LINUX:continue
             opt=Gtk.CheckButton(label=label_);opt.set_active(getattr(self,attr))
@@ -302,9 +329,12 @@ class Amp(Gtk.Application):
             b.append(button("Hide player (keep music playing)",lambda:(w.close(),self.close_window(self.win))))
             status=text("Call provider: "+("configured (device test required)" if self.callwatch else "not configured"));status.set_wrap(True);b.append(status)
         else:
-            status=text("Desktop preview: system-wide media keys / Now Playing integration not yet available. Minimize to keep playing.");status.set_wrap(True);b.append(status)
+            status=text("Desktop media bridge: "+("active" if self.native_media else "unavailable")+". Minimize to keep playing.");status.set_wrap(True);b.append(status)
         plugins=["playbin3","equalizer-nbands","spectrum","audiopanorama","mpegaudioparse","flacdec","vorbisdec","opusdec","wavparse"]
         diagnostic=text("\n".join(n+": "+("available" if Gst.ElementFactory.find(n) else "missing") for n in plugins));diagnostic.set_xalign(0);b.append(diagnostic)
+        if self.engine:
+            stats=text(f"PCM packets: {self.engine.pcm_packets} • analyzed frames: {self.visual_frames} • Studio draws: {self.studio.draw_count if self.studio else 0}")
+            stats.set_wrap(True);b.append(stats)
         b.append(button("Close",w.close));b.append(button("Quit Nuxel Amp",self.quit));w.present()
     def selected(self):
         i=self.selection.get_selected()
@@ -370,7 +400,7 @@ class Amp(Gtk.Application):
             if not visual:self.visual_state.reset();self.spectrum.queue_draw();self.bigvisual.queue_draw()
             if not pcm:self.studio_state.reset()
             if self.studio:self.studio.canvas.queue_draw()
-        if visual and not self.visual_timer:self.visual_timer=GLib.timeout_add(50,self.visual_tick)
+        if visual and not self.visual_timer:self.visual_timer=GLib.timeout_add(50,self.visual_tick,priority=GLib.PRIORITY_DEFAULT)
         if not visual and self.visual_timer:GLib.source_remove(self.visual_timer);self.visual_timer=0
         if on and not self.timer: self.timer=GLib.timeout_add(250,self.tick)
         if not on and self.timer: GLib.source_remove(self.timer); self.timer=0
@@ -378,6 +408,7 @@ class Amp(Gtk.Application):
     def visual_tick(self):
         if not self.visual_active or not self.engine:
             self.visual_timer=0;return False
+        self.visual_ticks+=1
         frame=self.engine.analysis_frame()
         if frame is None:return True
         levels,wave=frame
@@ -418,16 +449,22 @@ class Amp(Gtk.Application):
         data={**self.cfg,"queue":self.q.items,"visual_mode":self.visual_mode,"studio_preset":self.studio_preset,"studio_autohide":self.studio_autohide,"lock_visual_enabled":self.lock_visual_enabled,"keep_awake_playing":self.keep_awake,"volume":self.volume,"shuffle":self.q.shuffle,"repeat":self.q.repeat,"balance":self.balance.get_value(),"eq_on":self.eq_on.get_active(),"preamp":self.eqsliders[0].get_value(),"gains":[s.get_value() for s in self.eqsliders[1:]]}
         try: atomic_write(HOME/"state.json",json.dumps(data,ensure_ascii=False))
         except OSError as e:self.notice(str(e))
-    def refresh(self):
+    def refresh(self,preserve_selection=False,append_only=False):
+        selected=self.selection.get_selected()
         details=self.lib.details(self.q.items); total=0; known=0; rows=[]
         for i,u in enumerate(self.q.items):
             title,artist,duration=details.get(u,(label(u),"",0)); total+=duration; known+=bool(duration)
             name=" – ".join(x for x in ((self.artist,self.title) if i==self.q.index else (artist,title)) if x)
             rows.append(f"{'▶' if i==self.q.index else ' '}{i+1:02}  {name}"+("    "+timefmt(duration) if duration else ""))
-        self.rows.splice(0,self.rows.get_n_items(),rows)
+        existing=self.rows.get_n_items()
+        if append_only and existing<=len(rows):self.rows.splice(existing,0,rows[existing:])
+        else:self.rows.splice(0,existing,rows)
         self.count.set_text(f"{len(self.q.items)} tracks  •  {timefmt(total)}"+(" + unknown" if known<len(self.q.items) else ""))
-        if self.q.index>=0:self.selection.set_selected(self.q.index)
-    def add_paths(self,paths,play=False):
+        if preserve_selection:
+            desired=selected if selected<len(self.q.items) else Gtk.INVALID_LIST_POSITION
+            if self.selection.get_selected()!=desired:self.selection.set_selected(desired)
+        elif self.q.index>=0:self.selection.set_selected(self.q.index)
+    def add_paths(self,paths,play=False,preserve_selection=False):
         tracks=[]
         for u in paths:
             try:
@@ -436,7 +473,7 @@ class Amp(Gtk.Application):
                 elif p.is_file():tracks.append(uri(u))
             except (OSError,ValueError) as e:self.notice(str(e))
         if not tracks:self.notice("No readable local files selected");return
-        start=len(self.q.items);self.lib.add(tracks);self.q.items.extend(tracks[:max(0,QUEUE_LIMIT-start)]);self.refresh();self.save();self.changed()
+        start=len(self.q.items);self.lib.add(tracks);self.q.items.extend(tracks[:max(0,QUEUE_LIMIT-start)]);self.refresh(preserve_selection);self.save();self.changed()
         if len(tracks)>QUEUE_LIMIT-start:self.notice("Queue limit reached; additional tracks saved in Library")
         if play and start<len(self.q.items):self.load(start)
     def load(self,i):
@@ -483,10 +520,13 @@ class Amp(Gtk.Application):
     def tick(self):
         if not self.engine:return False
         p,d=self.engine.timing(); old=self.duration;self.duration=d or old
-        self.sync=True;self.seekbar.set_range(0,max(1,d));self.seekbar.set_value(p)
-        if self.studio:self.studio.update(p,d)
+        self.sync=True
+        if not self.studio or not self.studio.opened:
+            if self.seekbar.get_adjustment().get_upper()!=max(1,d):self.seekbar.set_range(0,max(1,d))
+            self.seekbar.set_value(p)
+            self.clock.set_text(timefmt(p))
+        elif self.studio.bottom.get_visible():self.studio.update(p,d)
         self.sync=False
-        self.clock.set_text(timefmt(p))
         if d and not old:
             if self.q.current:self.lib.metadata(self.q.current,self.title,self.artist,self.album,int(d))
             self.refresh();self.changed()

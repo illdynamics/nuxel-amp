@@ -69,6 +69,36 @@ def scan(folder):
             p = Path(root)/name
             if p.suffix.lower() in EXTENSIONS and p.is_file() and not p.is_symlink():
                 yield p.resolve().as_uri()
+def dropped_tracks(paths,limit=20000):
+    """Expand explicit files, playlists and folders in stable local order.
+
+    Never follow symlink directories or nested playlist files when walking
+    folders. Explicit M3U imports remain supported. Limit work by queue capacity.
+    """
+    if limit<=0:return []
+    out=[]
+    for value in paths:
+        try:
+            p=local_path(value)
+            if p.is_dir() and not p.is_symlink():
+                def folder_tracks():
+                    for root,dirs,files in os.walk(p,followlinks=False):
+                        dirs[:]=sorted((d for d in dirs if not (Path(root)/d).is_symlink()),key=str.casefold)
+                        for name in sorted(files,key=str.casefold):
+                            f=Path(root)/name
+                            if f.suffix.lower() in EXTENSIONS and f.is_file() and not f.is_symlink():
+                                yield uri(f)
+                tracks=folder_tracks()
+            elif p.is_file() and p.suffix.lower() in ('.m3u','.m3u8'):
+                tracks=(u for u in playlist_read(p) if local_path(u).suffix.lower() in EXTENSIONS)
+            elif p.is_file() and p.suffix.lower() in EXTENSIONS:tracks=(uri(p),)
+            else:continue
+            for u in tracks:
+                out.append(u)
+                if len(out)>=limit:return out
+        except (OSError,ValueError,TypeError):continue
+    return out
+
 class Queue:
     def __init__(self):
         self.items=[]; self.index=-1; self.shuffle=False; self.repeat="None"; self.history=[]
