@@ -36,13 +36,15 @@ def run(progress=lambda stage: None):
         app.engine.callback=event
         files=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(tone))])
         assert app.file_drop.emit('drop',files,0.,0.),'native file drop rejected'
-        assert len(app.q.items)==1 and app.q.index==-1 and app.selected() is None and not app.wants_play
+        yield 'Dropped file enqueued',lambda:not app.drop_busy and len(app.q.items)==1,45
+        assert app.q.index==-1 and app.selected() is None and not app.wants_play
         app.play()
         yield 'Clocked WAV playback',lambda:app.status=='Playing',60
         yield 'Full-gain output PCM',output.ready,45
         reference=output.reference();generation=app.generation;selected=app.selected()
         assert app.file_drop.emit('drop',files,0.,0.)
-        assert len(app.q.items)==2 and app.generation==generation and app.selected()==selected and app.q.index==0
+        yield 'Second drop enqueued',lambda:not app.drop_busy and len(app.q.items)==2,45
+        assert app.generation==generation and app.selected()==selected and app.q.index==0
         def live(after):
             return (app.visual_frames>=after+2 and app.visual_active
                     and max(app.visual_state.levels)>.1
@@ -59,6 +61,12 @@ def run(progress=lambda stage: None):
         yield 'Native fullscreen entered',lambda:app.win.is_fullscreen() and app.studio.canvas.get_mapped(),60
         before=app.visual_frames;drawn=app.studio.drawn_audio_frame
         yield 'Live Studio PCM and mapped redraws in fullscreen',lambda:live(before) and app.studio.drawn_audio_frame>drawn+2,45
+        # Sustained cadence, not two lucky frames across a long timeout.
+        start=time.monotonic();draws=app.studio.draw_count;frames_start=app.visual_frames
+        yield 'Sustained Studio animation',lambda:time.monotonic()-start>=3,5
+        elapsed=time.monotonic()-start
+        assert (app.visual_frames-frames_start)/elapsed>=5, 'PCM analysis below 5 Hz'
+        assert (app.studio.draw_count-draws)/elapsed>=5, 'Visible rendering below 5 FPS'
         app.studio.volume.set_value(.25);output.clear()
         yield 'Quarter-volume output PCM',lambda:output.matches(reference,.25),45
         app.vol.set_value(0.);output.clear()
@@ -85,10 +93,16 @@ def run(progress=lambda stage: None):
         app.play()
         yield 'Resume',lambda:app.status=='Playing',45
         app.stop();assert app.status=='Stopped'
-        app.drop_autoplay=True
-        assert app.file_drop.emit('drop',files,0.,0.) and app.q.index==2 and app.selected()==2
-        yield 'Opt-in autoplay drop',lambda:app.status=='Playing',45
-        app.stop()
+        folder=tone.parent/'drop-folder'; nested=folder/'nested';nested.mkdir(parents=True,exist_ok=True)
+        import shutil
+        shutil.copyfile(tone,folder/'a.wav');shutil.copyfile(tone,nested/'b.WAV')
+        (nested/'skip.txt').write_text('not audio')
+        generation=app.generation;selected=app.selected();index=app.q.index
+        folders=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(folder))])
+        assert app.file_drop.emit('drop',folders,0.,0.)
+        yield 'Recursive folder enqueue',lambda:not app.drop_busy and len(app.q.items)==4,45
+        assert app.generation==generation and app.q.index==index and app.selected()==selected and not app.wants_play
+        assert app.q.items[-2].endswith('/a.wav') and app.q.items[-1].endswith('/b.WAV')
         completed.append({'pcm_frames':frames,'visual_frames':frames})
     steps=exercise()
     current=None;deadline=0.

@@ -31,7 +31,10 @@ class Engine:
         self.spec.set_property("interval",50*Gst.MSECOND); self.spec.set_property("post-messages",False)
         self.tee=self.make("tee")
         self.mainq=self.make("queue"); self.master=self.make("volume")
-        self.tapq=self.make("queue"); self.tapq.set_property("leaky",2); self.tapq.set_property("max-size-buffers",2); self.tapq.set_property("max-size-bytes",0); self.tapq.set_property("max-size-time",0)
+        if sys.platform=="darwin":
+            self.mainq.set_property("max-size-time",150*Gst.MSECOND)
+            self.mainq.set_property("max-size-buffers",0);self.mainq.set_property("max-size-bytes",0)
+        self.tapq=self.make("queue"); self.tapq.set_property("leaky",2); self.tapq.set_property("max-size-buffers",0 if sys.platform=="darwin" else 2); self.tapq.set_property("max-size-bytes",0); self.tapq.set_property("max-size-time",250*Gst.MSECOND if sys.platform=="darwin" else 0)
         self.valve=self.make("valve"); self.valve.set_property("drop",True); self.valve.set_property("drop-mode",2)
         tapconvert=self.make("audioconvert"); tapresample=self.make("audioresample"); caps=self.make("capsfilter")
         caps.set_property("caps",Gst.Caps.from_string(f"audio/x-raw,format=F32LE,channels=1,rate={RATE},layout=interleaved"))
@@ -40,7 +43,14 @@ class Engine:
         self.pcm_lock=threading.Lock(); self.pcm_samples=deque(maxlen=8192); self.pcm_packets=0
         self.pcm.set_property("emit-signals",True); self.pcm.connect("new-sample",self.capture_pcm)
         elements=[self.convert,self.pre,self.eq,self.pan,self.spec,self.tee,self.mainq,self.master]
-        branch=[self.tapq,self.valve,tapconvert,tapresample,caps,self.pcm]
+        branch=[self.tapq,self.valve,tapconvert,tapresample,caps]
+        # Fixed 20ms PCM chunks prevent multi-second input buffers from
+        # throttling clocked appsink callbacks on native Mac playback.
+        if sys.platform=="darwin":
+            split=self.make("audiobuffersplit")
+            Gst.util_set_object_arg(split,"output-buffer-duration","1/50")
+            branch.append(split)
+        branch.append(self.pcm)
         for x in elements+branch: self.filter.add(x)
         for a,b in list(zip(elements,elements[1:]))+list(zip(branch,branch[1:]))+[(self.tee,self.tapq)]:
             if not a.link(b): raise RuntimeError("Could not link DSP")

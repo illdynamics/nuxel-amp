@@ -52,13 +52,15 @@ def run(progress=lambda stage: None):
             progress('Clocked WAV playback')
             files=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(tone))])
             assert app.file_drop.emit('drop',files,0.,0.), 'native file drop rejected'
-            assert len(app.q.items)==1 and app.q.index==-1 and app.selected() is None and not app.wants_play
+            until(lambda:not app.drop_busy and len(app.q.items)==1,'dropped file enqueued')
+            assert app.q.index==-1 and app.selected() is None and not app.wants_play
             app.play()
             until(lambda:app.status=='Playing','WAV decode')
             until(output.ready,'real output PCM at full gain');reference=output.reference()
             generation=app.generation;selected=app.selected()
             assert app.file_drop.emit('drop',files,0.,0.)
-            assert len(app.q.items)==2 and app.generation==generation and app.selected()==selected and app.q.index==0
+            until(lambda:not app.drop_busy and len(app.q.items)==2,'second drop enqueued')
+            assert app.generation==generation and app.selected()==selected and app.q.index==0
             progress('Live compact spectrum from production visual timer')
             until(lambda:app.visual_timer and max(app.visual_state.levels)>.1,'live spectrum')
             progress('Studio render and transport controls')
@@ -99,9 +101,16 @@ def run(progress=lambda stage: None):
             until(lambda:app.native_media.last[0]==2,'native paused state')
             app.play();until(lambda:app.status=='Playing','resume')
             app.stop();assert app.status=='Stopped'
-            app.drop_autoplay=True
-            assert app.file_drop.emit('drop',files,0.,0.) and app.q.index==2 and app.selected()==2
-            until(lambda:app.status=='Playing','opt-in autoplay drop');app.stop()
+            folder=tone.parent/'drop-folder'; nested=folder/'nested';nested.mkdir(parents=True,exist_ok=True)
+            import shutil
+            shutil.copyfile(tone,folder/'a.wav');shutil.copyfile(tone,nested/'b.WAV')
+            (nested/'skip.txt').write_text('not audio')
+            generation=app.generation;selected=app.selected();index=app.q.index
+            folders=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(folder))])
+            assert app.file_drop.emit('drop',folders,0.,0.)
+            until(lambda:not app.drop_busy and len(app.q.items)==4,'recursive folder enqueue')
+            assert app.generation==generation and app.q.index==index and app.selected()==selected and not app.wants_play
+            assert app.q.items[-2].endswith('/a.wav') and app.q.items[-1].endswith('/b.WAV')
             completed.append((len(waves),visual_frames))
         except BaseException as e:errors.append(e)
         finally:app.quit()

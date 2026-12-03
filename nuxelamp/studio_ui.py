@@ -1,11 +1,14 @@
 """Fullscreen overlay within the existing undecorated player window."""
 from gi.repository import Gtk, GLib, Pango
 from .studio import PRESETS, draw
+import sys
+import cairo
 
 class StudioView:
     def __init__(self,a):
         self.a=a;self.timeout=0;self.opened=False;self.fullscreen_requested=False;self.fullscreen_seen=False
         self.draw_count=0;self.drawn_audio_frame=0;self.last_draw_size=(0,0)
+        self.frame_surface=None;self.frame_key=None
         self.stack=Gtk.Stack();self.stack.set_hhomogeneous(False);self.stack.set_vhomogeneous(False);self.stack.add_named(a.root,'player')
         self.overlay=Gtk.Overlay();self.stack.add_named(self.overlay,'studio');a.win.set_child(self.stack)
         self.canvas=Gtk.DrawingArea(hexpand=True,vexpand=True);self.canvas.set_draw_func(self.render);self.overlay.set_child(self.canvas)
@@ -72,14 +75,25 @@ class StudioView:
             self.seek.set_range(0,max(1,d));self.seek.set_value(p)
             self.seek.set_tooltip_text(f'{int(p)//60:02}:{int(p)%60:02} / {int(d)//60:02}:{int(d)%60:02}')
     def render(self,w,cr,width,height):
+        if width<2 or height<2:return
+        full=self.a.win.is_fullscreen()
+        # Rasterize once at bounded resolution on Mac. Retina/fullscreen
+        # software rendering no longer repeats huge vector strokes per frame.
+        factor=min(1.,960/width,540/height) if sys.platform=='darwin' else 1.
+        rw,rh=max(2,round(width*factor)),max(2,round(height*factor))
+        key=(rw,rh,self.a.visual_frames,self.a.studio_preset,self.a.studio_state.phase,full)
+        if self.frame_key!=key:
+            if self.frame_surface is None or self.frame_surface.get_width()!=rw or self.frame_surface.get_height()!=rh:
+                self.frame_surface=cairo.ImageSurface(cairo.FORMAT_RGB24,rw,rh)
+            ctx=cairo.Context(self.frame_surface)
+            if full:
+                ctx.translate(rw/2,rh/2);ctx.scale(1.08,1.08);ctx.translate(-rw/2,-rh/2)
+            draw(ctx,rw,rh,self.a.studio_state,self.a.visual_state.levels,self.a.studio_preset)
+            self.frame_surface.flush()
+            self.frame_key=key
+        cr.save();cr.scale(width/rw,height/rh)
+        cr.set_source_surface(self.frame_surface,0,0)
+        cr.get_source().set_filter(cairo.FILTER_BILINEAR);cr.paint();cr.restore()
         self.draw_count+=1
         self.drawn_audio_frame=self.a.visual_frames
         self.last_draw_size=(width,height)
-        # Canvas owns the complete allocation, including under hidden controls.
-        # Slight zoom in fullscreen fills more of the monitor, preserving aspect.
-        if self.a.win.is_fullscreen() and width>1 and height>1:
-            cr.save();cr.rectangle(0,0,width,height);cr.clip()
-            cr.translate(width/2,height/2);cr.scale(1.08,1.08);cr.translate(-width/2,-height/2)
-            draw(cr,width,height,self.a.studio_state,self.a.visual_state.levels,self.a.studio_preset)
-            cr.restore()
-        else:draw(cr,width,height,self.a.studio_state,self.a.visual_state.levels,self.a.studio_preset)

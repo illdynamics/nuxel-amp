@@ -45,13 +45,15 @@ with tempfile.TemporaryDirectory() as temp:
             app.engine.callback=event
             files=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(file))])
             assert app.file_drop.emit('drop',files,0.,0.)
-            assert len(app.q.items)==1 and app.q.index==-1 and app.selected() is None and not app.wants_play
+            until(lambda:not app.drop_busy and len(app.q.items)==1,'dropped file enqueued')
+            assert app.q.index==-1 and app.selected() is None and not app.wants_play
             app.play()
             until(lambda:app.status=='Playing','actual WAV decode')
             until(output.ready,'full-gain real output PCM');reference=output.reference()
             generation=app.generation;selected=app.selected()
             assert app.file_drop.emit('drop',files,0.,0.)
-            assert len(app.q.items)==2 and app.generation==generation and app.selected()==selected and app.q.index==0
+            until(lambda:not app.drop_busy and len(app.q.items)==2,'second drop enqueued')
+            assert app.generation==generation and app.selected()==selected and app.q.index==0
             # Headless Xvfb uses the real lockscreen lease below for live analysis.
             app.set_visual('Waterfall');app.toggle_visual();assert app.vis_expanded
             app.toggle_fullscreen();assert app.studio.opened and app.studio.fullscreen_requested
@@ -79,10 +81,17 @@ with tempfile.TemporaryDirectory() as temp:
             assert app.playback_hold
             call(PLAYER,'Play');until(lambda:app.status=='Playing','MPRIS resume while hidden');assert status()=='Playing'
             call(PLAYER,'Stop');until(lambda:app.status=='Stopped','MPRIS stop');assert not app.playback_hold
-            app.drop_autoplay=True
-            assert app.file_drop.emit('drop',files,0.,0.) and app.q.index==2 and app.selected()==2
-            until(lambda:app.status=='Playing','opt-in autoplay drop');app.stop()
-            print('PASS: GTK UI, real WAV decoding/PCM FFT, enqueue/opt-in autoplay, output gain/mute, Studio, hidden playback, MPRIS pause/play/stop')
+            folder=file.parent/'drop-folder'; nested=folder/'nested';nested.mkdir(parents=True,exist_ok=True)
+            import shutil
+            shutil.copyfile(file,folder/'a.wav');shutil.copyfile(file,nested/'b.WAV')
+            (nested/'skip.txt').write_text('not audio')
+            generation=app.generation;selected=app.selected();index=app.q.index
+            folders=Gdk.FileList.new_from_array([Gio.File.new_for_path(str(folder))])
+            assert app.file_drop.emit('drop',folders,0.,0.)
+            until(lambda:not app.drop_busy and len(app.q.items)==4,'recursive folder enqueue')
+            assert app.generation==generation and app.q.index==index and app.selected()==selected and not app.wants_play
+            assert app.q.items[-2].endswith('/a.wav') and app.q.items[-1].endswith('/b.WAV')
+            print('PASS: GTK UI, real WAV decoding/PCM FFT, enqueue/recursive folder, output gain/mute, Studio, hidden playback, MPRIS pause/play/stop')
         except Exception as e:
             traceback.print_exc();errors.append(e)
         finally:app.quit()
