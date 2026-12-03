@@ -1,8 +1,8 @@
 import json, os, sys, threading
 from pathlib import Path
-# Quartz GPU rendering can stall in virtualized/remote Mac desktops.
-# Use the supported software renderer by default; an explicit user override wins.
-if sys.platform=='darwin':os.environ.setdefault('GSK_RENDERER','cairo')
+# Let GTK select the supported native renderer. The Studio's own small
+# Cairo surface is separate from the renderer for the full Retina window.
+# An explicitly configured GSK_RENDERER is still respected.
 import gi
 gi.require_version("Gtk","4.0")
 gi.require_version("Gst","1.0")
@@ -46,7 +46,7 @@ def scale(lo,hi,step,value,vertical=False):
 class Amp(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.nuxel.Amp",flags=Gio.ApplicationFlags.HANDLES_OPEN | (Gio.ApplicationFlags.FLAGS_NONE if LINUX else Gio.ApplicationFlags.NON_UNIQUE))
-        self.q=Queue(); self.win=None; self.engine=None; self.mpris=None; self.timer=0; self.visual_timer=0; self.visual_frames=0
+        self.q=Queue(); self.win=None; self.engine=None; self.mpris=None; self.timer=0; self.visual_timer=0; self.visual_frames=0; self.visual_ticks=0
         self.status="Stopped"; self.title="No track loaded"; self.artist=""; self.album=""; self.duration=0; self.generation=0
         self.volume=.8; self.sync=False; self.scan_busy=False; self.drop_busy=False; self.drop_pending=[]
         self.visual_state=VisualState(); self.visual_mode=MODES[0]; self.session_lock=None
@@ -407,6 +407,7 @@ class Amp(Gtk.Application):
     def visual_tick(self):
         if not self.visual_active or not self.engine:
             self.visual_timer=0;return False
+        self.visual_ticks+=1
         frame=self.engine.analysis_frame()
         if frame is None:return True
         levels,wave=frame

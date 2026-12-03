@@ -63,10 +63,17 @@ def run(progress=lambda stage: None):
         yield 'Live Studio PCM and mapped redraws in fullscreen',lambda:live(before) and app.studio.drawn_audio_frame>drawn+2,45
         # Sustained cadence, not two lucky frames across a long timeout.
         start=time.monotonic();draws=app.studio.draw_count;frames_start=app.visual_frames
+        packets=app.engine.pcm_packets;ticks=app.visual_ticks
         yield 'Sustained Studio animation',lambda:time.monotonic()-start>=3,5
         elapsed=time.monotonic()-start
-        assert (app.visual_frames-frames_start)/elapsed>=5, 'PCM analysis below 5 Hz'
-        assert (app.studio.draw_count-draws)/elapsed>=5, 'Visible rendering below 5 FPS'
+        pcm_hz=(app.visual_frames-frames_start)/elapsed
+        draw_hz=(app.studio.draw_count-draws)/elapsed
+        packet_hz=(app.engine.pcm_packets-packets)/elapsed
+        tick_hz=(app.visual_ticks-ticks)/elapsed
+        cadence=f'PCM={pcm_hz:.2f} Hz draws={draw_hz:.2f} FPS packets={packet_hz:.2f} Hz UI timer={tick_hz:.2f} Hz over {elapsed:.2f}s'
+        progress(cadence)
+        assert pcm_hz>=5, 'PCM analysis below 5 Hz: '+cadence
+        assert draw_hz>=5, 'Visible rendering below 5 FPS: '+cadence
         app.studio.volume.set_value(.25);output.clear()
         yield 'Quarter-volume output PCM',lambda:output.matches(reference,.25),45
         app.vol.set_value(0.);output.clear()
@@ -103,7 +110,7 @@ def run(progress=lambda stage: None):
         yield 'Recursive folder enqueue',lambda:not app.drop_busy and len(app.q.items)==4,45
         assert app.generation==generation and app.q.index==index and app.selected()==selected and not app.wants_play
         assert app.q.items[-2].endswith('/a.wav') and app.q.items[-1].endswith('/b.WAV')
-        completed.append({'pcm_frames':frames,'visual_frames':frames})
+        completed.append({'pcm_frames':frames,'visual_frames':frames,'cadence':cadence})
     steps=exercise()
     current=None;deadline=0.
     def tick():

@@ -70,9 +70,12 @@ class StudioView:
         return False
     def update(self,p=None,d=None):
         if not self.opened:return
-        self.title.set_text(' – '.join(x for x in (self.a.artist,self.a.title) if x)+'  •  '+self.a.status)
+        title=' – '.join(x for x in (self.a.artist,self.a.title) if x)+'  •  '+self.a.status
+        if self.title.get_text()!=title:self.title.set_text(title)
         if p is not None:
-            self.seek.set_range(0,max(1,d));self.seek.set_value(p)
+            # Avoid invalidating the entire GTK layout each transport tick.
+            if self.seek.get_adjustment().get_upper()!=max(1,d):self.seek.set_range(0,max(1,d))
+            self.seek.set_value(p)
             self.seek.set_tooltip_text(f'{int(p)//60:02}:{int(p)%60:02} / {int(d)//60:02}:{int(d)%60:02}')
     def render(self,w,cr,width,height):
         if width<2 or height<2:return
