@@ -1,4 +1,4 @@
-name: Build Nuxel Amp — Linux, Windows and macOS
+name: Build Nuxel Amp — Linux, Windows, macOS and iOS
 on:
   push:
     branches: ["main"]
@@ -13,15 +13,25 @@ concurrency:
   group: nuxel-amp-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  rpm:
-    name: Linux Fedora 43 RPM
+  linux-rpm:
+    name: Linux RPM ${{ matrix.label }}
     runs-on: ubuntu-latest
     container: fedora:43
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64
+            rpm_arch: x86_64
+            label: x86_64
+          - target: aarch64
+            rpm_arch: aarch64
+            label: arm64
     steps:
       - name: Install build tools
         run: dnf -y install git tar gzip rpm-build python3 desktop-file-utils python3-gobject python3-gstreamer1 gtk4 gstreamer1-plugins-base gstreamer1-plugins-good xorg-x11-server-Xvfb xauth dbus-daemon mesa-libGL mesa-libGLES mesa-libEGL mesa-dri-drivers
       - uses: actions/checkout@v4
-      - name: Test and build
+      - name: Test and build Linux RPM
         shell: bash
         run: |
           set -euo pipefail
@@ -33,18 +43,72 @@ jobs:
           mkdir -p "$top"/{SOURCES,SPECS,BUILD,RPMS,SRPMS}
           version=$(awk '/^Version:/ {print $2; exit}' packaging/nuxel-amp.spec)
           git archive --format=tar --prefix="nuxel-amp-$version/" HEAD | gzip -n > "$top/SOURCES/nuxel-amp-$version.tar.gz"
-          rpmbuild -ba --define "_topdir $top" packaging/nuxel-amp.spec
+          rpmbuild -ba --define "_topdir $top" --define "dist %{nil}" --target "${{ matrix.target }}" packaging/nuxel-amp.spec
           mkdir -p artifacts
-          cp "$top"/RPMS/noarch/*.rpm "$top"/SRPMS/*.rpm artifacts/
+          cp "$top"/RPMS/${{ matrix.rpm_arch }}/*.rpm artifacts/
           rpm -K --nosignature artifacts/*.rpm
-          (cd artifacts && sha256sum *.rpm > SHA256SUMS.txt)
+          (cd artifacts && sha256sum ./*.rpm > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: nuxel-amp-fedora43-rpms
+          name: nuxel-amp-linux-rpm-${{ matrix.label }}
           path: artifacts/
           if-no-files-found: error
-  windows:
-    name: Windows x64
+  linux-deb:
+    name: Linux DEB ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - deb_arch: amd64
+            label: x86_64
+          - deb_arch: arm64
+            label: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Build Linux DEB
+        run: |
+          set -euo pipefail
+          ARCH="${{ matrix.deb_arch }}" bash packaging/linux/build-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuxel-amp-linux-deb-${{ matrix.label }}
+          path: artifacts/
+          if-no-files-found: error
+  nuxel-rpm:
+    name: Nuxel RPM arm64
+    runs-on: ubuntu-latest
+    container: fedora:43
+    steps:
+      - name: Install build tools
+        run: dnf -y install git tar gzip rpm-build python3 desktop-file-utils python3-gobject python3-gstreamer1 gtk4 gstreamer1-plugins-base gstreamer1-plugins-good xorg-x11-server-Xvfb xauth dbus-daemon mesa-libGL mesa-libGLES mesa-libEGL mesa-dri-drivers
+      - uses: actions/checkout@v4
+      - name: Test and build Nuxel RPM
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 -m unittest discover -s tests -v
+          timeout 90s dbus-run-session -- xvfb-run -a python3 tests/runtime_smoke.py
+          desktop-file-validate data/org.nuxel.Amp.desktop
+          top="$HOME/rpmbuild"
+          mkdir -p "$top"/{SOURCES,SPECS,BUILD,RPMS,SRPMS}
+          version=$(awk '/^Version:/ {print $2; exit}' packaging/nuxel/nuxel-amp.spec)
+          git archive --format=tar --prefix="nuxel-amp-$version/" HEAD | gzip -n > "$top/SOURCES/nuxel-amp-$version.tar.gz"
+          rpmbuild -ba --define "_topdir $top" --define "dist %{nil}" --target aarch64 packaging/nuxel/nuxel-amp.spec
+          mkdir -p artifacts
+          cp "$top"/RPMS/aarch64/*.rpm artifacts/
+          rpm -K --nosignature artifacts/*.rpm
+          (cd artifacts && sha256sum ./*.rpm > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuxel-amp-nuxel-rpm-arm64
+          path: artifacts/
+          if-no-files-found: error
+  windows-exe:
+    name: Windows EXE x86_64
     runs-on: windows-2022
     timeout-minutes: 120
     permissions:
@@ -75,8 +139,6 @@ jobs:
         run: |
           choco install innosetup -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet tool install --global wix --version 5.0.2
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Authenticate to owner-provisioned Artifact Signing
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AMP_AZURE_ENDPOINT != ''
         uses: azure/login@v2
@@ -92,14 +154,14 @@ jobs:
           AMP_AZURE_ACCOUNT: ${{ vars.AMP_AZURE_ACCOUNT }}
           AMP_AZURE_PROFILE: ${{ vars.AMP_AZURE_PROFILE }}
         run: pwsh -NoProfile -File packaging/windows/prepare-artifact-signing.ps1
-      - name: Build and verify Windows installers
+      - name: Build and verify Windows EXE installer
         shell: pwsh
         env:
           AMP_SIGN_THUMBPRINT: ${{ github.ref == 'refs/heads/main' && vars.AMP_SIGN_THUMBPRINT || '' }}
         run: |
           $ErrorActionPreference = 'Stop'
           conda list -n nuxel-amp-build --explicit | Out-File -Encoding ascii windows-deps.txt
-          conda run -n nuxel-amp-build --no-capture-output pwsh -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' -Wix "$env:USERPROFILE\.dotnet\tools\wix.exe"
+          conda run -n nuxel-amp-build --no-capture-output pwsh -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           conda run -n nuxel-amp-build --no-capture-output pwsh -NoProfile -File packaging/windows/verify-install.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -117,8 +179,8 @@ jobs:
             artifacts/*.txt
             artifacts/*.log
           if-no-files-found: ignore
-  macos:
-    name: macOS ${{ matrix.arch }}
+  macos-dmg:
+    name: macOS ${{ matrix.arch }} DMG
     strategy:
       fail-fast: false
       matrix:
@@ -137,17 +199,14 @@ jobs:
           environment-file: packaging/desktop/environment.yml
           activate-environment: nuxel-amp-build
           auto-activate: false
-      - name: Build and verify macOS installers
+      - name: Build and verify macOS DMG installer
         shell: bash -el {0}
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
           AMP_MACOS_SIGNING: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && '1' || '0' }}
           AMP_MACOS_APP_P12: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APP_P12 || '' }}
           AMP_MACOS_APP_P12_PASSWORD: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APP_P12_PASSWORD || '' }}
-          AMP_MACOS_INSTALLER_P12: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_INSTALLER_P12 || '' }}
-          AMP_MACOS_INSTALLER_P12_PASSWORD: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_INSTALLER_P12_PASSWORD || '' }}
           AMP_MACOS_APP_IDENTITY: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APP_IDENTITY || '' }}
-          AMP_MACOS_INSTALLER_IDENTITY: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_INSTALLER_IDENTITY || '' }}
           AMP_MACOS_APPLE_ID: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_APPLE_ID || '' }}
           AMP_MACOS_TEAM_ID: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_TEAM_ID || '' }}
           AMP_MACOS_NOTARY_PASSWORD: ${{ github.ref == 'refs/heads/main' && vars.AMP_MACOS_SIGNING == 'true' && secrets.AMP_MACOS_NOTARY_PASSWORD || '' }}
@@ -177,8 +236,52 @@ jobs:
             artifacts/*.txt
             artifacts/*.log
           if-no-files-found: ignore
+  ios:
+    name: iOS
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build unsigned iOS simulator app
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'from nuxelamp import __version__; print(__version__)')
+          xcodegen generate --spec ios/project.yml --project ios
+          xcodebuild -project ios/NuxelAmp.xcodeproj -scheme NuxelAmp -configuration Release -sdk iphonesimulator -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          app=$(find ios/build/Build/Products -type d -name 'Nuxel Amp.app' | head -1)
+          test -n "$app" || { echo 'Built iOS app bundle not found'; exit 1; }
+          mkdir -p artifacts
+          ditto -c -k --keepParent "$app" "artifacts/nuxel-amp-$version-ios.zip"
+          python3 - "$version" artifacts <<'PY'
+          import hashlib,json,sys,zipfile
+          from pathlib import Path
+          version=sys.argv[1]
+          out=Path(sys.argv[2])
+          archive=out/f'nuxel-amp-{version}-ios.zip'
+          assert archive.stat().st_size > 1024
+          with zipfile.ZipFile(archive) as z:
+              names=z.namelist()
+              plists=[n for n in names if n.endswith('.app/Info.plist')]
+              assert plists, names
+          sha=hashlib.sha256(archive.read_bytes()).hexdigest()
+          (out/'ios-release-trust.json').write_text(json.dumps({
+              'Version': version,
+              'Platform': 'ios',
+              'Signed': False,
+              'Format': 'unsigned-simulator-preview',
+              'Hashes': {'zip': sha},
+          }, indent=2) + '\n')
+          (out/'SHA256SUMS-ios.txt').write_text(f'{sha}  {archive.name}\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuxel-amp-ios
+          path: artifacts/
+          if-no-files-found: error
   release:
-    needs: [rpm, windows, macos]
+    needs: [linux-rpm, linux-deb, nuxel-rpm, windows-exe, macos-dmg, ios]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -191,18 +294,18 @@ jobs:
       - name: Verify release matrix and stage files
         run: |
           set -euo pipefail
-          tag="v$(python -c 'from nuxelamp import __version__;print(__version__)')"
+          tag="v$(python3 -c 'from nuxelamp import __version__;print(__version__)')"
           if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$tag" ]]; then
             echo "Tag does not match source version" >&2; exit 1
           fi
           args=()
           # Explicit owner-approved exception for this version only. Future releases stay strict.
-          if [ "$tag" = v0.3.0 ]; then args+=(--allow-unsigned-preview); fi
-          python packaging/verify-release.py collected release "$tag" "${args[@]}"
+          if [ "$tag" = v0.3.1 ]; then args+=(--allow-unsigned-preview); fi
+          python3 packaging/verify-release.py collected release "$tag" "${args[@]}"
       - name: Create immutable tag and prerelease after validated native matrix
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="v$(python -c 'from nuxelamp import __version__;print(__version__)')"
+          tag="v$(python3 -c 'from nuxelamp import __version__;print(__version__)')"
           bash packaging/publish-release.sh "$tag" release "$GITHUB_SHA"

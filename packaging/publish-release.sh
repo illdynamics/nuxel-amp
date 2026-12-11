@@ -23,12 +23,12 @@ if ! gh release view "$tag" --json isDraft,assets,tagName > "$RUNNER_TEMP/amp-re
   gh release create "$tag" --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes-file "$stage/RELEASE-NOTES.md"
   gh release view "$tag" --json isDraft,assets,tagName > "$RUNNER_TEMP/amp-release.json"
 fi
-if [ "$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["isDraft"])' "$RUNNER_TEMP/amp-release.json")" = True ]; then
+if [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["isDraft"])' "$RUNNER_TEMP/amp-release.json")" = True ]; then
   # Only an unpublished draft on this exact commit can be resumed/replaced.
   gh release upload "$tag" "$stage"/* --clobber
 fi
 gh release view "$tag" --json tagName,isDraft,assets > "$RUNNER_TEMP/amp-release.json"
-python - "$stage" "$RUNNER_TEMP/amp-release.json" "$tag" <<'PY'
+python3 - "$stage" "$RUNNER_TEMP/amp-release.json" "$tag" <<'PY'
 import json,sys
 from pathlib import Path
 stage=Path(sys.argv[1])
@@ -41,7 +41,7 @@ if len(actual)!=len(assets) or actual!=expected:
     raise SystemExit(f'Release asset manifest mismatch: expected {expected}, found {actual}')
 print(f'Verified {len(actual)} uploaded release assets')
 PY
-if [ "$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["isDraft"])' "$RUNNER_TEMP/amp-release.json")" = True ]; then
+if [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["isDraft"])' "$RUNNER_TEMP/amp-release.json")" = True ]; then
   gh release edit "$tag" --draft=false --prerelease
 fi
 gh release view "$tag" --json tagName,isDraft,isPrerelease,assets,url

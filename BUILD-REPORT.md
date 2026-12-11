@@ -1,4 +1,22 @@
-# Nuxel Amp v0.3.0 — build report
+# Nuxel Amp v0.3.1 — build report
+
+## v0.3.1 release-matrix expansion
+
+v0.3.1 expands the release workflow from four targets to nine explicit release
+jobs: Linux desktop RPM x86_64/arm64, Linux desktop DEB x86_64/arm64, Nuxel RPM
+arm64, Windows EXE x86_64, macOS DMG x86_64/arm64, and an unsigned iOS simulator
+preview. Debian packaging (`packaging/linux/build-deb.sh`) and a native
+SwiftUI/AVFoundation iOS companion (`ios/`) were added. Desktop Linux packaging
+is now split from the Nuxel mobile OS packaging: `packaging/nuxel-amp.spec`
+produces desktop RPMs, while `packaging/nuxel/nuxel-amp.spec` produces
+`nuxel-amp-nuxel` with the optional lock-screen companion and launcher helper.
+Windows release is EXE-only and macOS release is DMG-only for this matrix.
+All version metadata, tests, AppStream metadata and docs were bumped to 0.3.1.
+No signing credentials are configured, so Windows/macOS/iOS artifacts remain
+unsigned developer previews under the owner-approved v0.3.1 exception.
+
+## Historical v0.3.0 report
+
 
 Verified v0.2.9 PR run 46998551989 at c5fde4d: all four native jobs passed; release correctly skipped on PR. Main v0.2.8 run 46996730219 passed all four jobs but release trust gate failed because no trusted Windows signing provider was configured. Owner reports Windows blocking cairo.dll and gtk-4-1.dll; this is consistent with the earlier HarfBuzz publisher-trust failure. Owner reports Mac visualizer moving only every few seconds and real playlist drops autoplaying. Changes: clocked fixed-size PCM chunks and bounded raster rendering; FIFO recursive enqueue worker with no autoplay path; installed bundle trust gate explicitly includes those DLLs and accepted notarization/installation evidence for both Mac architectures. Native tests now check sustained cadence and recursive enqueue; no local builds. External owner-provisioned public signing credentials, signed native CI, and physical protected-PC/Mac retests remain blockers. No claim that these have passed.
 

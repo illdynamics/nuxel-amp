@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 — 2026-12-11
+- Expand the release workflow to nine explicit jobs: Linux desktop RPM x86_64/arm64, Linux desktop DEB x86_64/arm64, Nuxel RPM arm64, Windows EXE x86_64, macOS DMG x86_64/arm64, and iOS.
+- Add Debian desktop packaging (`packaging/linux/build-deb.sh`) and a native SwiftUI/AVFoundation iOS companion target.
+- Split desktop Linux packaging from the Nuxel mobile OS packaging; the Nuxel RPM is now `nuxel-amp-nuxel` and installs the optional lock-screen companion and launcher registry helper.
+- Make Windows release EXE-only and macOS release DMG-only to match the v0.3.1 matrix.
+- Bump version metadata, tests, AppStream release metadata and documentation to 0.3.1.
+- Add an owner-approved v0.3.1 unsigned developer-preview exception while retaining all native build, install, hash and artifact gates.
+
 ## 0.3.0 — 2026-12-03
 - Isolate Mac pipeline position queries and native MediaPlayer IPC from GTK, preserve acknowledged metadata and real 5 Hz/5 FPS gate, add bounded worker regression tests.
 - Main-only release publication stages and validates uploaded assets before publishing; fail clearly on tag conflicts and resume incomplete same-commit drafts.

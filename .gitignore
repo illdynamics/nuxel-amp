@@ -17,3 +17,7 @@ artifacts/
 # Local tool/agent state (not part of the release)
 .codeseeq/
 .DS_Store
+
+prompt.md
+
+wferr.md

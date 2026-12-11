@@ -90,13 +90,11 @@ if ($Signer) {
 $InnoArgs += 'packaging/windows/nuxel-amp.iss'
 Run-Checked $Iscc $InnoArgs
 Sign-AmpFile (Join-Path $Out "nuxel-amp-$Version-windows-x64-setup.exe")
-Run-Checked $Wix @('build','-arch','x64', '-d', "Version=$Version", '-d', "BundleDir=$Bundle", '-o', (Join-Path $Out "nuxel-amp-$Version-windows-x64.msi"), 'packaging/windows/nuxel-amp.wxs')
-Sign-AmpFile (Join-Path $Out "nuxel-amp-$Version-windows-x64.msi")
-# Record exactly the two release installers, not Inno's cached signed uninstaller.
-$Installers = @("nuxel-amp-$Version-windows-x64-setup.exe","nuxel-amp-$Version-windows-x64.msi") | ForEach-Object {
+# Record exactly the one release installer, not Inno's cached signed uninstaller.
+$Installers = @("nuxel-amp-$Version-windows-x64-setup.exe") | ForEach-Object {
     $p = Join-Path $Out $_
     $sig = Get-AuthenticodeSignature -LiteralPath $p
     [PSCustomObject]@{File=$_; SHA256=(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash; Signature=$sig.Status.ToString(); Timestamped=[bool]$sig.TimeStamperCertificate; Signer=$sig.SignerCertificate.Subject}
 }
 [PSCustomObject]@{Version=$Version; Provider=$Provider; Installers=@($Installers)} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Out 'windows-installer-trust.json') -Encoding utf8
-Get-ChildItem $Out -File | Where-Object Extension -in '.exe','.msi' | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(),$_.Name } | Set-Content (Join-Path $Out 'SHA256SUMS-windows.txt') -Encoding ascii
+Get-ChildItem $Out -File | Where-Object Extension -in '.exe' | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(),$_.Name } | Set-Content (Join-Path $Out 'SHA256SUMS-windows.txt') -Encoding ascii

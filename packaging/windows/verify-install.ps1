@@ -113,12 +113,5 @@ try { Probe 'windows-exe-installed'; $VerifiedInstalls += 'exe' } finally {
     Run-Process (Join-Path $Install 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
 }
 
-# MSI installer: silent install, probe, then silent uninstall.
-$Msi = Join-Path $Out "nuxel-amp-$Version-windows-x64.msi"
-Run-Process msiexec.exe @('/i', ('"' + $Msi + '"'), '/qn', '/norestart')
-try { Probe 'windows-msi-installed'; $VerifiedInstalls += 'msi' } finally {
-    Run-Process msiexec.exe @('/x', ('"' + $Msi + '"'), '/qn', '/norestart')
-}
-
-# Emit final evidence only after both real install/launch/uninstall sequences.
+# Emit final evidence only after the real EXE install/launch/uninstall sequence.
 [PSCustomObject]@{Version=$Version; Provider=$InstallerTrust.Provider; BinaryCount=$Inventory.Count; VerifiedInstalls=@($VerifiedInstalls); SignaturesRequired=$RequireSignature; Installers=@($InstallerTrust.Installers)} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Out 'windows-release-trust.json') -Encoding utf8
