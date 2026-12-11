@@ -12,3 +12,10 @@ The RPM is the supported development delivery format. Use the registration
 helper separately after installing. Official `.nuxel` package creation,
 signature and repository publication require the owner's signing key and
 current store validator; none are included or impersonated.
+
+## v0.3.1 Nuxel RPM
+
+`packaging/nuxel/nuxel-amp.spec` builds the Nuxel mobile Fedora OS variant
+(`nuxel-amp-nuxel`) for aarch64. It installs the player plus the optional
+lock-screen companion files and the launcher registry helper. The desktop
+`packaging/nuxel-amp.spec` intentionally excludes those Nuxel-only files.

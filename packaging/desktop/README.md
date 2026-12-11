@@ -1,6 +1,6 @@
-# Windows and macOS build guide — 0.3.0
+# Windows and macOS build guide — 0.3.1
 
-**Status: v0.2.9 four-platform baseline passed (46998551989); v0.3.0 native validation pending.** All four platform jobs now share one workflow. No public signing or hardware validation is claimed.
+**Status: v0.3.1 release-matrix expansion; native validation pending.** The unified workflow now builds Linux RPM/DEB, Windows EXE, macOS DMG and an iOS simulator preview. No public signing or hardware validation is claimed.
 
 ## Common source
 
@@ -48,13 +48,11 @@ powershell -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files 
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp/Nuxel Amp.exe` plus its `_internal` runtime (not a standalone single-file executable).
-- `artifacts/nuxel-amp-0.3.0-windows-x64-setup.exe` (Inno installer).
-- `artifacts/nuxel-amp-0.3.0-windows-x64.msi` (WiX installer).
+- `artifacts/nuxel-amp-0.3.1-windows-x64-setup.exe` (Inno installer).
 
-Choose one installer type, not both; until cross-installer upgrade handling is
-implemented, uninstall the other type first. Both install per-machine and require
-administration at install time, not runtime. Application settings are under
-`%LOCALAPPDATA%\Nuxel Amp`. Uninstall should not delete user playlists/settings.
+The EXE installs per-machine and requires administration at install time, not
+runtime. Application settings are under `%LOCALAPPDATA%\Nuxel Amp`. Uninstall
+should not delete user playlists/settings.
 Authenticode signing is not configured. Test on a clean Windows machine without
 Conda/GTK/GStreamer or developer tools installed before publication.
 
@@ -69,13 +67,12 @@ bash packaging/macos/build.sh
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp.app` (native bundle; keep contents intact).
-- `artifacts/nuxel-amp-0.3.0-macos-<arch>.dmg` (drag app to Applications).
-- `artifacts/nuxel-amp-0.3.0-macos-<arch>.pkg` (installs to /Applications).
+- `artifacts/nuxel-amp-0.3.1-macos-<arch>.dmg` (drag app to Applications).
 
 The app stores user data in `~/Library/Application Support/Nuxel Amp`. The build
 script verifies ad-hoc app signing, not Developer ID or notarization. Public
-release requires signing nested code, signing PKG, notarizing and stapling as
-appropriate, with owner-provided Apple credentials. Do not instruct users to
+release requires signing nested code, signing the DMG, notarizing and
+stapling as appropriate, with owner-provided Apple credentials. Do not instruct users to
 turn off Gatekeeper. Do not claim compatibility with older macOS releases until
 build dependency deployment targets and actual runtime are tested.
 
@@ -103,7 +100,7 @@ Run 46971546599 passed Windows and Fedora, failed Intel PKG destination verifica
 
 Drop local music files on the playlist to append and play. F11 toggles fullscreen, Ctrl+F11 opens Studio, Escape exits. Native tests must observe live PCM FFT and Studio state, not synthetic draw inputs.
 
-Windows unsigned bundles may fail Smart App Control. For an owner-provisioned trusted code signing certificate in the build runner's CurrentUser/My certificate store, set AMP_SIGN_THUMBPRINT to its 40-hex thumbprint (GitHub repository variable on main). A thumbprint alone does not provision a private key. The build signs and verifies untrusted DLL/PYD/EXE files, the Inno installer and uninstaller, and MSI, then emits a binary hash/signature manifest. The default hosted runner has no such certificate and emits an unsigned-preview notice. Use a properly authorized signing runner or signing service and validate actual Windows application control; do not disable security controls.
+Windows unsigned bundles may fail Smart App Control. For an owner-provisioned trusted code signing certificate in the build runner's CurrentUser/My certificate store, set AMP_SIGN_THUMBPRINT to its 40-hex thumbprint (GitHub repository variable on main). A thumbprint alone does not provision a private key. The build signs and verifies untrusted DLL/PYD/EXE files, the Inno installer and uninstaller, then emits a binary hash/signature manifest. The default hosted runner has no such certificate and emits an unsigned-preview notice. Use a properly authorized signing runner or signing service and validate actual Windows application control; do not disable security controls.
 
 ### v0.2.8 packaging retry
 
@@ -138,18 +135,18 @@ Default PR and unconfigured main builds remain ad-hoc signed developer previews.
 | AMP_MACOS_TEAM_ID | Apple developer team ID |
 | AMP_MACOS_NOTARY_PASSWORD | App-specific notarization password |
 
-Never commit credentials or post them in chat. The main release runner imports both identities into a temporary keychain, signs nested Mach-O code and the outer app with hardened runtime, notarizes/staples the app, signs/notarizes/staples DMG and PKG, checks installed-app Gatekeeper assessment and emits per-architecture status evidence. It fails if enabled credentials or notarization fail; if not configured, it emits a clear ad-hoc status instead. No disabling Gatekeeper, removing quarantine or broad library-validation exemptions in the build. Signed mode requires a native test with actual owner credentials. Apple guide: https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution . Windows trusted release gate remains unchanged.
+Never commit credentials or post them in chat. The main release runner imports both identities into a temporary keychain, signs nested Mach-O code and the outer app with hardened runtime, notarizes/staples the app, signs/notarizes/staples the app and DMG, checks installed-app Gatekeeper assessment and emits per-architecture status evidence. It fails if enabled credentials or notarization fail; if not configured, it emits a clear ad-hoc status instead. No disabling Gatekeeper, removing quarantine or broad library-validation exemptions in the build. Signed mode requires a native test with actual owner credentials. Apple guide: https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution . Windows trusted release gate remains unchanged.
 
-## v0.3.0 release and runtime changes
+## v0.3.1 release and runtime changes
 
 Drops always enqueue, including recursive directories; the old select/autoplay setting is removed. Mac uses paced 20 ms audio buffers and a bounded raster surface to reduce expensive Retina vector rendering; native tests require sustained cadence. All PE payloads including cairo.dll, gtk-4-1.dll and harfbuzz.dll must carry portable trusted timestamped signatures, not just the installer. Both macOS installers on both architectures must be notarized and installation-tested; release gate reports missing Windows or Mac identity configuration before creating the tag. Configure the signing identities using the Windows and macOS release signing sections above. If using Azure Artifact Signing, check Public Trust eligibility (EU organizations are supported; individual eligibility is region-limited) at https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart . Alternatively use a publicly trusted code-signing certificate/service. No private credentials should be sent in chat. After provisioning, run the desktop workflow on main; the source version determines the tag. PR release job is intentionally skipped. Do not manually create a tag for an unsigned build or disable Smart App Control/Gatekeeper. Ordinary SmartScreen reputation or enterprise policy may still affect signed software; physical testing remains required.
 
 
-**v0.3.0 release-policy exception (owner authorized):** missing Windows public-trust credentials and missing Mac Developer ID/notarization are warnings for this version's explicitly labeled developer preview, not blockers. The main workflow still requires all four native jobs, both installer probes on each desktop target, required DLL inventory and exact installer hashes. Configured signing must still succeed; false or inconsistent trust evidence fails. The release includes release-trust-status.json and accurate release notes, and publishes a prerelease from main. Subsequent versions retain strict signing by default. No Windows/macOS security controls are modified.
+**v0.3.1 release-policy exception (owner authorized):** missing Windows public-trust credentials and missing Mac Developer ID/notarization are warnings for this version's explicitly labeled developer preview, not blockers. The main workflow still requires all four native jobs, both installer probes on each desktop target, required DLL inventory and exact installer hashes. Configured signing must still succeed; false or inconsistent trust evidence fails. The release includes release-trust-status.json and accurate release notes, and publishes a prerelease from main. Subsequent versions retain strict signing by default. No Windows/macOS security controls are modified.
 
 Mac cadence retry keeps 5 Hz analyzed PCM and 5 FPS mapped redraw acceptance, logs both alongside packet and timer rates, and moves the 20 ms splitter before the tee. Native verification pending.
 
 
 ## Mac event-loop and release retry
 
-Latest retry 47006382824: ARM64 delivered 49.81 PCM packets/s but GTK timer/analysis ran at 0.43 Hz and actual draws at 0.21 FPS. Intel timed out registering MediaPlayer. Keep audio splitter before tee; move Mac GStreamer position/duration queries to generation-guarded cache worker and MediaPlayer registration, publication and sleep assertions to bounded serial worker with retry/ack and actual error reporting. GTK reads snapshots, dispatches controls and draws without native IPC; restore Cairo window renderer default, shrink raster to 720×405, avoid hidden player redraw/layout work. Require actual ≥5 Hz analysis and ≥5 FPS mapped redraws over five seconds after fullscreen settles; native MediaPlayer registration/publication remains required. Worker regression tests added. Native CI and physical retest pending. Main-only release assembly verifies all four targets, then creates the tag on the validated main commit, stages a draft, verifies uploaded asset manifest and publishes; interrupted drafts on that same commit may resume. No existing v0.3.0 tag/release found at inspection. Owner-approved unsigned v0.3.0 preview exception remains; OS trust issues are not fixed.
+Latest retry 47006382824: ARM64 delivered 49.81 PCM packets/s but GTK timer/analysis ran at 0.43 Hz and actual draws at 0.21 FPS. Intel timed out registering MediaPlayer. Keep audio splitter before tee; move Mac GStreamer position/duration queries to generation-guarded cache worker and MediaPlayer registration, publication and sleep assertions to bounded serial worker with retry/ack and actual error reporting. GTK reads snapshots, dispatches controls and draws without native IPC; restore Cairo window renderer default, shrink raster to 720×405, avoid hidden player redraw/layout work. Require actual ≥5 Hz analysis and ≥5 FPS mapped redraws over five seconds after fullscreen settles; native MediaPlayer registration/publication remains required. Worker regression tests added. Native CI and physical retest pending. Main-only release assembly verifies all four targets, then creates the tag on the validated main commit, stages a draft, verifies uploaded asset manifest and publishes; interrupted drafts on that same commit may resume. No existing v0.3.1 tag/release found at inspection. Owner-approved unsigned v0.3.1 preview exception remains; OS trust issues are not fixed.
