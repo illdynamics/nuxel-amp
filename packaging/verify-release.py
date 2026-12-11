@@ -8,7 +8,7 @@ tag = sys.argv[3]
 
 # One explicitly authorized developer-preview exception. Future versions remain
 # strict unless the owner deliberately updates their release policy again.
-allow_preview = sys.argv[4:] == ['--allow-unsigned-preview'] and tag in {'v0.3.1', 'v0.3.2'}
+allow_preview = sys.argv[4:] == ['--allow-unsigned-preview'] and tag in {'v0.3.1', 'v0.3.2', 'v0.3.3'}
 if sys.argv[4:] and not allow_preview:
     raise SystemExit('Invalid or out-of-scope preview exception')
 
@@ -25,7 +25,7 @@ linux_deb_arm64 = f'nuxel-amp-v{version}-linux-arm64.deb'
 nuxel_rpm_arm64 = f'nuxel-amp-v{version}-nuxel-aarch64.rpm'
 windows_exe = f'nuxel-amp-v{version}-windows-x64-setup.exe'
 macos_dmg = {arch: f'nuxel-amp-v{version}-macos-{arch}.dmg' for arch in ('arm64', 'x86_64')}
-ios_zip = f'nuxel-amp-v{version}-ios.zip'
+ios_ipa = f'nuxel-amp-v{version}-ios.ipa'
 android_apk = f'nuxel-amp-v{version}-android.apk'
 
 expected = [
@@ -37,7 +37,7 @@ expected = [
     windows_exe,
     macos_dmg['arm64'],
     macos_dmg['x86_64'],
-    ios_zip,
+    ios_ipa,
     android_apk,
 ]
 
@@ -109,14 +109,17 @@ for arch, (folder, report) in mac_reports.items():
     if hashlib.sha256(p.read_bytes()).hexdigest() != report.get('Hashes', {}).get('dmg'):
         raise SystemExit(f'Mac DMG hash mismatch: {p}')
 
-# iOS preview trust gate.
+# iOS device IPA trust gate.
 ios_folder = root / 'nuxel-amp-ios'
 ios_report = read_evidence(ios_folder, 'ios-release-trust.json')
 if ios_report.get('Version') != version or ios_report.get('Platform') != 'ios' or ios_report.get('Signed') is not False:
     raise SystemExit('Inconsistent iOS release evidence')
-if ios_report.get('Format') != 'unsigned-simulator-preview':
-    raise SystemExit('Unsupported iOS release format')
-blockers.append('iOS: unsigned simulator preview; installing on a device requires an Apple Developer signing identity.')
+if ios_report.get('Format') != 'unsigned-device-ipa' or ios_report.get('PackageName') != 'org.nuxel.Amp':
+    raise SystemExit('Unsupported iOS release package')
+ios_path = ios_folder / ios_ipa
+if hashlib.sha256(ios_path.read_bytes()).hexdigest() != ios_report.get('Hashes', {}).get('ipa'):
+    raise SystemExit(f'iOS IPA hash mismatch: {ios_path}')
+blockers.append('iOS: unsigned device IPA; installing on a stock device requires an Apple Developer signing identity and sideloading tooling.')
 
 # Android APK trust gate.
 android_folder = root / 'nuxel-amp-android'
@@ -144,7 +147,7 @@ status = {
     'windows_provider': provider,
     'windows_signed': signed_windows,
     'macos': {arch: report['Signed'] for arch, (_, report) in mac_reports.items()},
-    'ios': 'unsigned-simulator-preview',
+    'ios': 'unsigned-device-ipa',
     'android': android_report['Signing'],
     'warnings': blockers,
 }
@@ -174,6 +177,7 @@ for p in files:
         '.rpm': b'\xed\xab\xee\xdb',
         '.deb': b'!<arch>\n',
         '.zip': b'PK\x03\x04',
+        '.ipa': b'PK\x03\x04',
         '.apk': b'PK\x03\x04',
     }
     if p.suffix in magic and not data.startswith(magic[p.suffix]):

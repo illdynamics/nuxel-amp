@@ -239,44 +239,18 @@ jobs:
             artifacts/*.log
           if-no-files-found: ignore
   ios:
-    name: iOS
+    name: iOS device IPA
     runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Build unsigned iOS simulator app
+      - name: Build unsigned iOS device IPA
         run: |
           set -euo pipefail
-          version=$(python3 -c 'from nuxelamp import __version__; print(__version__)')
-          xcodegen generate --spec ios/project.yml --project ios
-          xcodebuild -project ios/NuxelAmp.xcodeproj -scheme NuxelAmp -configuration Release -sdk iphonesimulator -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-          app=$(find ios/build/Build/Products -type d -name 'Nuxel Amp.app' | head -1)
-          test -n "$app" || { echo 'Built iOS app bundle not found'; exit 1; }
-          mkdir -p artifacts
-          ditto -c -k --keepParent "$app" "artifacts/nuxel-amp-v$version-ios.zip"
-          python3 - "$version" artifacts <<'PY'
-          import hashlib,json,sys,zipfile
-          from pathlib import Path
-          version=sys.argv[1]
-          out=Path(sys.argv[2])
-          archive=out/f'nuxel-amp-v{version}-ios.zip'
-          assert archive.stat().st_size > 1024
-          with zipfile.ZipFile(archive) as z:
-              names=z.namelist()
-              plists=[n for n in names if n.endswith('.app/Info.plist')]
-              assert plists, names
-          sha=hashlib.sha256(archive.read_bytes()).hexdigest()
-          (out/'ios-release-trust.json').write_text(json.dumps({
-              'Version': version,
-              'Platform': 'ios',
-              'Signed': False,
-              'Format': 'unsigned-simulator-preview',
-              'Hashes': {'zip': sha},
-          }, indent=2) + '\n')
-          (out/'SHA256SUMS-ios.txt').write_text(f'{sha}  {archive.name}\n')
-          PY
+          bash -n ios/build-ipa.sh
+          bash ios/build-ipa.sh
       - uses: actions/upload-artifact@v4
         with:
           name: nuxel-amp-ios
@@ -341,7 +315,7 @@ jobs:
           fi
           args=()
           # Explicit owner-approved exceptions for these versions only. Future releases stay strict.
-          case "$tag" in v0.3.1|v0.3.2) args+=(--allow-unsigned-preview);; esac
+          case "$tag" in v0.3.1|v0.3.2|v0.3.3) args+=(--allow-unsigned-preview);; esac
           python3 packaging/verify-release.py collected release "$tag" "${args[@]}"
       - name: Create immutable tag and Latest release after validated native matrix
         env:

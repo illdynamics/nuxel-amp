@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run inside the target architecture's activated conda env on macOS.
 # Builds and verifies a DMG only; the PKG installer is intentionally not part
-# of the v0.3.2 desktop release matrix.
+# of the v0.3.3 desktop release matrix.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 . packaging/macos/env.sh

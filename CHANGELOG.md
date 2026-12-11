@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.3 — 2026-12-11
+- Build a real iOS device IPA (`nuxel-amp-v0.3.3-ios.ipa`) from the native SwiftUI/AVFoundation companion instead of the simulator-only zip preview.
+- Add `ios/build-ipa.sh` to generate the Xcode project, compile for a generic iOS device (arm64), validate the Mach-O executable and Info.plist version, and package the standard `Payload/Nuxel Amp.app` layout.
+- Update the GitHub Actions iOS job to produce and upload the device IPA, and extend release verification to require the IPA, `org.nuxel.Amp`, the source version and a matching SHA-256 hash.
+- Bump version metadata, tests, AppStream metadata, iOS target metadata and documentation to 0.3.3.
+- Keep the v0.3.2 Android companion build in the matrix, now published as `nuxel-amp-v0.3.3-android.apk`.
+- Extend the owner-approved developer-preview exception to v0.3.3 while keeping all native build, install, signature, hash and artifact gates.
+
 ## 0.3.2 — 2026-12-11
 - Add a native Android companion app (`android/`) built with Gradle and the Android SDK.
 - Ship `nuxel-amp-v0.3.2-android.apk`, signed with an ephemeral CI developer key and verified with `apksigner`.

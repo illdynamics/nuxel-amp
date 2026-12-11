@@ -26,4 +26,4 @@ class StudioTests(unittest.TestCase):
         self.assertIn(', '.join('"'+v+'"' for v in PRESETS),p.read_text(encoding="utf-8"))
     def test_version(self):
         from nuxelamp import __version__
-        self.assertEqual(__version__,'0.3.2')
+        self.assertEqual(__version__,'0.3.3')

@@ -1,6 +1,39 @@
-# Nuxel Amp v0.3.2 — build report
+# Nuxel Amp v0.3.3 — build report
 
-## v0.3.2 Android APK target
+## v0.3.3 iOS device IPA target
+
+v0.3.3 replaces the previous iOS simulator zip with a real unsigned device IPA.
+The GTK4/GStreamer desktop player cannot run on iOS, so `ios/` remains the
+native SwiftUI/AVFoundation companion that imports local audio with the system
+file importer and plays it with `AVPlayer`.
+
+`ios/build-ipa.sh` reads the version from `nuxelamp/__init__.py`, generates the
+Xcode project with XcodeGen, compiles for a generic iOS device (`arm64`) with
+`CODE_SIGNING_ALLOWED=NO`, validates the Info.plist version and the Mach-O
+executable, and packages the standard `Payload/Nuxel Amp.app` layout into
+`artifacts/nuxel-amp-v0.3.3-ios.ipa`. It emits `ios-release-trust.json` with
+`Format: unsigned-device-ipa`, `PackageName: org.nuxel.Amp`, `Signed: false`,
+and the IPA SHA-256, plus `SHA256SUMS-ios.txt`.
+
+The GitHub Actions `ios` job now runs `bash ios/build-ipa.sh` on `macos-15` and
+uploads `nuxel-amp-ios`. `packaging/verify-release.py` requires
+`nuxel-amp-v0.3.3-ios.ipa`, bundle id `org.nuxel.Amp`, source version 0.3.3, the
+`unsigned-device-ipa` format and a matching SHA-256 hash before release
+publication. The iOS IPA is unsigned and therefore remains under the
+owner-approved v0.3.3 developer-preview exception; normal device installation
+still requires an Apple Developer signing identity.
+
+Local validation: Python unit tests and shell syntax checks pass; the device IPA
+itself is built and verified by the macOS GitHub Actions runner after the feature
+branch is pushed.
+
+The v0.3.3 release matrix still includes the native Android companion
+(`nuxel-amp-v0.3.3-android.apk`) from the v0.3.2 workflow, so the complete
+validated matrix is ten artifacts: nine desktop/Nuxel artifacts plus the iOS
+device IPA and the Android APK.
+
+## Historical v0.3.2 report — Android APK target
+
 
 v0.3.2 adds a native Android companion target under `android/`. The GTK4/
 GStreamer desktop player cannot run on Android, so the Android app is a
