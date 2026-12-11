@@ -5,6 +5,7 @@
 - Add Debian desktop packaging (`packaging/linux/build-deb.sh`) and a native SwiftUI/AVFoundation iOS companion target.
 - Split desktop Linux packaging from the Nuxel mobile OS packaging; the Nuxel RPM is now `nuxel-amp-nuxel` and installs the optional lock-screen companion and launcher registry helper.
 - Make Windows release EXE-only and macOS release DMG-only to match the v0.3.1 matrix.
+- Use `v0.3.1` in every release artifact filename; Linux RPM/DEB names include `linux` and the Nuxel RPM name includes `nuxel`.
 - Bump version metadata, tests, AppStream release metadata and documentation to 0.3.1.
 - Add an owner-approved v0.3.1 unsigned developer-preview exception while retaining all native build, install, hash and artifact gates.
 

@@ -16,6 +16,7 @@ current store validator; none are included or impersonated.
 ## v0.3.1 Nuxel RPM
 
 `packaging/nuxel/nuxel-amp.spec` builds the Nuxel mobile Fedora OS variant
-(`nuxel-amp-nuxel`) for aarch64. It installs the player plus the optional
+(`nuxel-amp-nuxel`) for aarch64. The published release artifact filename is
+`nuxel-amp-v0.3.1-nuxel-aarch64.rpm`. It installs the player plus the optional
 lock-screen companion files and the launcher registry helper. The desktop
 `packaging/nuxel-amp.spec` intentionally excludes those Nuxel-only files.

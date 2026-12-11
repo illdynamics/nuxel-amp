@@ -45,7 +45,8 @@ jobs:
           git archive --format=tar --prefix="nuxel-amp-$version/" HEAD | gzip -n > "$top/SOURCES/nuxel-amp-$version.tar.gz"
           rpmbuild -ba --define "_topdir $top" --define "dist %{nil}" --target "${{ matrix.target }}" packaging/nuxel-amp.spec
           mkdir -p artifacts
-          cp "$top"/RPMS/${{ matrix.rpm_arch }}/*.rpm artifacts/
+          cp "$top"/RPMS/${{ matrix.rpm_arch }}/nuxel-amp-$version-1.*.rpm artifacts/
+          mv artifacts/nuxel-amp-$version-1.*.rpm "artifacts/nuxel-amp-v$version-linux-${{ matrix.rpm_arch }}.rpm"
           rpm -K --nosignature artifacts/*.rpm
           (cd artifacts && sha256sum ./*.rpm > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
@@ -99,7 +100,8 @@ jobs:
           git archive --format=tar --prefix="nuxel-amp-$version/" HEAD | gzip -n > "$top/SOURCES/nuxel-amp-$version.tar.gz"
           rpmbuild -ba --define "_topdir $top" --define "dist %{nil}" --target aarch64 packaging/nuxel/nuxel-amp.spec
           mkdir -p artifacts
-          cp "$top"/RPMS/aarch64/*.rpm artifacts/
+          cp "$top"/RPMS/aarch64/nuxel-amp-nuxel-$version-1.aarch64.rpm artifacts/
+          mv artifacts/nuxel-amp-nuxel-$version-1.aarch64.rpm "artifacts/nuxel-amp-v$version-nuxel-aarch64.rpm"
           rpm -K --nosignature artifacts/*.rpm
           (cd artifacts && sha256sum ./*.rpm > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
@@ -253,13 +255,13 @@ jobs:
           app=$(find ios/build/Build/Products -type d -name 'Nuxel Amp.app' | head -1)
           test -n "$app" || { echo 'Built iOS app bundle not found'; exit 1; }
           mkdir -p artifacts
-          ditto -c -k --keepParent "$app" "artifacts/nuxel-amp-$version-ios.zip"
+          ditto -c -k --keepParent "$app" "artifacts/nuxel-amp-v$version-ios.zip"
           python3 - "$version" artifacts <<'PY'
           import hashlib,json,sys,zipfile
           from pathlib import Path
           version=sys.argv[1]
           out=Path(sys.argv[2])
-          archive=out/f'nuxel-amp-{version}-ios.zip'
+          archive=out/f'nuxel-amp-v{version}-ios.zip'
           assert archive.stat().st_size > 1024
           with zipfile.ZipFile(archive) as z:
               names=z.namelist()

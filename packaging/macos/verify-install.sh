@@ -53,8 +53,8 @@ if prefix:
 subprocess.run([sys.argv[1],'--codec-test','wav,flac,ogg,mp3',sys.argv[2]],env=env,check=True,timeout=600)
 PY
 }
-hdiutil verify "$out/nuxel-amp-$version-macos-$arch.dmg"
-hdiutil attach -nobrowse -readonly -mountpoint "$stage/mount" "$out/nuxel-amp-$version-macos-$arch.dmg"
+hdiutil verify "$out/nuxel-amp-v$version-macos-$arch.dmg"
+hdiutil attach -nobrowse -readonly -mountpoint "$stage/mount" "$out/nuxel-amp-v$version-macos-$arch.dmg"
 if [ "${AMP_SKIP_SYSTEM_INSTALL:-0}" = 1 ]; then
   mkdir -p "$stage/dmg"; ditto "$stage/mount/Nuxel Amp.app" "$stage/dmg/Nuxel Amp.app"
   probe "macos-$arch-dmg" "$stage/dmg/Nuxel Amp.app"
@@ -71,7 +71,7 @@ python - "$out" "$version" "$arch" "${AMP_MACOS_SIGNING:-0}" "$system_install" <
 import hashlib,json,sys
 from pathlib import Path
 out=Path(sys.argv[1]);version,arch,mode,installed=sys.argv[2:]
-hashes={'dmg':hashlib.sha256((out/f'nuxel-amp-{version}-macos-{arch}.dmg').read_bytes()).hexdigest()}
+hashes={'dmg':hashlib.sha256((out/f'nuxel-amp-v{version}-macos-{arch}.dmg').read_bytes()).hexdigest()}
 signed=mode=='1'
 if signed:
     for target in ('app','dmg'):

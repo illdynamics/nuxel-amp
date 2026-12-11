@@ -18,14 +18,14 @@ from nuxelamp import __version__ as version
 if tag != 'v' + version:
     raise SystemExit('Tag/source version mismatch')
 
-linux_rpm_x86_64 = f'nuxel-amp-{version}-1.x86_64.rpm'
-linux_rpm_arm64 = f'nuxel-amp-{version}-1.aarch64.rpm'
-linux_deb_amd64 = f'nuxel-amp_{version}_amd64.deb'
-linux_deb_arm64 = f'nuxel-amp_{version}_arm64.deb'
-nuxel_rpm_arm64 = f'nuxel-amp-nuxel-{version}-1.aarch64.rpm'
-windows_exe = f'nuxel-amp-{version}-windows-x64-setup.exe'
-macos_dmg = {arch: f'nuxel-amp-{version}-macos-{arch}.dmg' for arch in ('arm64', 'x86_64')}
-ios_zip = f'nuxel-amp-{version}-ios.zip'
+linux_rpm_x86_64 = f'nuxel-amp-v{version}-linux-x86_64.rpm'
+linux_rpm_arm64 = f'nuxel-amp-v{version}-linux-aarch64.rpm'
+linux_deb_amd64 = f'nuxel-amp-v{version}-linux-amd64.deb'
+linux_deb_arm64 = f'nuxel-amp-v{version}-linux-arm64.deb'
+nuxel_rpm_arm64 = f'nuxel-amp-v{version}-nuxel-aarch64.rpm'
+windows_exe = f'nuxel-amp-v{version}-windows-x64-setup.exe'
+macos_dmg = {arch: f'nuxel-amp-v{version}-macos-{arch}.dmg' for arch in ('arm64', 'x86_64')}
+ios_zip = f'nuxel-amp-v{version}-ios.zip'
 
 expected = [
     linux_rpm_x86_64,

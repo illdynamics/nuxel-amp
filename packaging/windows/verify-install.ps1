@@ -107,7 +107,7 @@ function Probe([string]$Name) {
 if (Test-Path $Install) { throw 'Use a disposable clean runner, not an existing installation' }
 
 # EXE installer: silent per-machine install, probe, then silent uninstall.
-$SetupExe = Join-Path $Out "nuxel-amp-$Version-windows-x64-setup.exe"
+$SetupExe = Join-Path $Out "nuxel-amp-v$Version-windows-x64-setup.exe"
 Run-Process $SetupExe @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-')
 try { Probe 'windows-exe-installed'; $VerifiedInstalls += 'exe' } finally {
     Run-Process (Join-Path $Install 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')

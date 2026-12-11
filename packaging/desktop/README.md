@@ -48,7 +48,7 @@ powershell -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files 
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp/Nuxel Amp.exe` plus its `_internal` runtime (not a standalone single-file executable).
-- `artifacts/nuxel-amp-0.3.1-windows-x64-setup.exe` (Inno installer).
+- `artifacts/nuxel-amp-v0.3.1-windows-x64-setup.exe` (Inno installer).
 
 The EXE installs per-machine and requires administration at install time, not
 runtime. Application settings are under `%LOCALAPPDATA%\Nuxel Amp`. Uninstall
@@ -67,7 +67,7 @@ bash packaging/macos/build.sh
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp.app` (native bundle; keep contents intact).
-- `artifacts/nuxel-amp-0.3.1-macos-<arch>.dmg` (drag app to Applications).
+- `artifacts/nuxel-amp-v0.3.1-macos-<arch>.dmg` (drag app to Applications).
 
 The app stores user data in `~/Library/Application Support/Nuxel Amp`. The build
 script verifies ad-hoc app signing, not Developer ID or notarization. Public

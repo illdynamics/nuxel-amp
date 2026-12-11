@@ -53,10 +53,10 @@ Description: Native classic cyan GTK4 music player (desktop)
 CTRL
 
 mkdir -p artifacts
-out="artifacts/nuxel-amp_${version}_${arch}.deb"
+out="artifacts/nuxel-amp-v${version}-linux-${arch}.deb"
 dpkg-deb --build --root-owner-group "$pkgdir" "$out"
 dpkg-deb --info "$out"
 dpkg-deb --contents "$out" > "$stage/deb-contents.txt"
 sed -n '1,40p' "$stage/deb-contents.txt"
-(cd artifacts && sha256sum "nuxel-amp_${version}_${arch}.deb" > "SHA256SUMS-deb-${arch}.txt")
+(cd artifacts && sha256sum "nuxel-amp-v${version}-linux-${arch}.deb" > "SHA256SUMS-deb-${arch}.txt")
 echo "Built $out"

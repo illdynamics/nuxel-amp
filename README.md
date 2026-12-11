@@ -14,15 +14,15 @@ toolchain. There is no PWA/browser runtime or Android userspace dependency.
 
 | Platform | Architecture | Artifact |
 | --- | --- | --- |
-| Linux RPM (desktop) | x86_64 | `nuxel-amp-0.3.1-1.x86_64.rpm` |
-| Linux RPM (desktop) | arm64 | `nuxel-amp-0.3.1-1.aarch64.rpm` |
-| Linux DEB (desktop) | x86_64 | `nuxel-amp_0.3.1_amd64.deb` |
-| Linux DEB (desktop) | arm64 | `nuxel-amp_0.3.1_arm64.deb` |
-| Nuxel RPM (mobile Fedora OS) | arm64 | `nuxel-amp-nuxel-0.3.1-1.aarch64.rpm` |
-| Windows EXE | x86_64 | `nuxel-amp-0.3.1-windows-x64-setup.exe` |
-| macOS DMG | x86_64 | `nuxel-amp-0.3.1-macos-x86_64.dmg` |
-| macOS DMG | arm64 | `nuxel-amp-0.3.1-macos-arm64.dmg` |
-| iOS | arm64 simulator preview | `nuxel-amp-0.3.1-ios.zip` |
+| Linux RPM (desktop) | x86_64 | `nuxel-amp-v0.3.1-linux-x86_64.rpm` |
+| Linux RPM (desktop) | arm64 | `nuxel-amp-v0.3.1-linux-aarch64.rpm` |
+| Linux DEB (desktop) | x86_64 | `nuxel-amp-v0.3.1-linux-amd64.deb` |
+| Linux DEB (desktop) | arm64 | `nuxel-amp-v0.3.1-linux-arm64.deb` |
+| Nuxel RPM (mobile Fedora OS) | arm64 | `nuxel-amp-v0.3.1-nuxel-aarch64.rpm` |
+| Windows EXE | x86_64 | `nuxel-amp-v0.3.1-windows-x64-setup.exe` |
+| macOS DMG | x86_64 | `nuxel-amp-v0.3.1-macos-x86_64.dmg` |
+| macOS DMG | arm64 | `nuxel-amp-v0.3.1-macos-arm64.dmg` |
+| iOS | arm64 simulator preview | `nuxel-amp-v0.3.1-ios.zip` |
 
 Linux desktop RPM/DEB packages contain the desktop player only. The Nuxel RPM
 additionally installs the optional Nuxel Home lock-screen companion files and the
@@ -34,34 +34,34 @@ signing, which is not configured in this repository.
 
 Fedora desktop x86_64:
 ```bash
-sudo dnf install ./nuxel-amp-0.3.1-1.x86_64.rpm
+sudo dnf install ./nuxel-amp-v0.3.1-linux-x86_64.rpm
 nuxel-amp
 ```
 
 Fedora desktop arm64:
 ```bash
-sudo dnf install ./nuxel-amp-0.3.1-1.aarch64.rpm
+sudo dnf install ./nuxel-amp-v0.3.1-linux-aarch64.rpm
 nuxel-amp
 ```
 
 Debian/Ubuntu desktop:
 ```bash
-sudo apt install ./nuxel-amp_0.3.1_amd64.deb   # x86_64
-sudo apt install ./nuxel-amp_0.3.1_arm64.deb   # arm64
+sudo apt install ./nuxel-amp-v0.3.1-linux-amd64.deb   # x86_64
+sudo apt install ./nuxel-amp-v0.3.1-linux-arm64.deb   # arm64
 nuxel-amp
 ```
 
 Nuxel mobile Fedora OS (arm64):
 ```bash
-sudo dnf install ./nuxel-amp-nuxel-0.3.1-1.aarch64.rpm
+sudo dnf install ./nuxel-amp-v0.3.1-nuxel-aarch64.rpm
 nuxel-amp
 ```
 
-Windows: download `nuxel-amp-0.3.1-windows-x64-setup.exe`, run it, and accept
+Windows: download `nuxel-amp-v0.3.1-windows-x64-setup.exe`, run it, and accept
 the administrator elevation. The player installs per-machine; no Conda/GTK
 runtime is required on the target machine.
 
-macOS: open the matching `nuxel-amp-0.3.1-macos-<arch>.dmg` and drag
+macOS: open the matching `nuxel-amp-v0.3.1-macos-<arch>.dmg` and drag
 `Nuxel Amp.app` to Applications. The v0.3.1 preview is ad-hoc signed; Gatekeeper
 may require the owner to review the unsigned status.
 
@@ -87,6 +87,8 @@ registered, the existing registration remains usable.
   was removed from the release matrix.
 - Version metadata, tests, changelog, AppStream metadata and documentation are
   bumped to v0.3.1.
+- Release artifact filenames use the `v0.3.1` prefix; Linux RPM/DEB filenames
+  include `linux` and the Nuxel RPM filename includes `nuxel`.
 - Unsigned Windows, macOS and iOS artifacts remain explicitly labeled developer
   previews. The v0.3.1 owner-approved preview exception reports missing signing
   identities as warnings while all native build/install/artifact checks still run.
@@ -143,8 +145,8 @@ xcodebuild -project ios/NuxelAmp.xcodeproj -scheme NuxelAmp \
 Push this source tree (including `.github/workflows/`) to the repository.
 Pull requests run all nine build jobs and upload native artifacts when they
 succeed. The green merged `main` build verifies the complete release matrix,
-creates the immutable `v0.3.1` tag, and publishes a prerelease only if every
-required job and artifact gate passes. A manual/tag rerun cannot move an
+creates the immutable `v0.3.1` tag, and publishes it as the non-prerelease
+Latest release only if every required job and artifact gate passes. A manual/tag rerun cannot move an
 existing tag or overwrite an existing release.
 
 The workflow includes:

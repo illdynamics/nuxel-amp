@@ -89,9 +89,9 @@ if ($Signer) {
 }
 $InnoArgs += 'packaging/windows/nuxel-amp.iss'
 Run-Checked $Iscc $InnoArgs
-Sign-AmpFile (Join-Path $Out "nuxel-amp-$Version-windows-x64-setup.exe")
+Sign-AmpFile (Join-Path $Out "nuxel-amp-v$Version-windows-x64-setup.exe")
 # Record exactly the one release installer, not Inno's cached signed uninstaller.
-$Installers = @("nuxel-amp-$Version-windows-x64-setup.exe") | ForEach-Object {
+$Installers = @("nuxel-amp-v$Version-windows-x64-setup.exe") | ForEach-Object {
     $p = Join-Path $Out $_
     $sig = Get-AuthenticodeSignature -LiteralPath $p
     [PSCustomObject]@{File=$_; SHA256=(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash; Signature=$sig.Status.ToString(); Timestamped=[bool]$sig.TimeStamperCertificate; Signer=$sig.SignerCertificate.Subject}

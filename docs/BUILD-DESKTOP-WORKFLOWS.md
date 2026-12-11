@@ -4,7 +4,8 @@ You are working in the owner's real Nuxel Amp repository for the v0.3.1 release.
 Build and verify actual installers for every target in the release matrix. Do not
 overwrite live-only changes; inspect git status/diff and integrate safely. Do not
 claim that existing recipes prove a native build. No new version bump without
-owner approval; all versioned release artifacts must be 0.3.1.
+owner approval; all release artifact filenames must use the `v0.3.1` prefix
+(while the internal package version remains 0.3.1).
 
 ## Release matrix
 
@@ -13,15 +14,15 @@ jobs. The v0.3.1 release expects:
 
 | Target | Artifact |
 | --- | --- |
-| Linux RPM x86_64 | `nuxel-amp-0.3.1-1.x86_64.rpm` |
-| Linux RPM arm64 | `nuxel-amp-0.3.1-1.aarch64.rpm` |
-| Linux DEB x86_64 | `nuxel-amp_0.3.1_amd64.deb` |
-| Linux DEB arm64 | `nuxel-amp_0.3.1_arm64.deb` |
-| Nuxel RPM arm64 | `nuxel-amp-nuxel-0.3.1-1.aarch64.rpm` |
-| Windows EXE x86_64 | `nuxel-amp-0.3.1-windows-x64-setup.exe` |
-| macOS x86_64 DMG | `nuxel-amp-0.3.1-macos-x86_64.dmg` |
-| macOS arm64 DMG | `nuxel-amp-0.3.1-macos-arm64.dmg` |
-| iOS | `nuxel-amp-0.3.1-ios.zip` |
+| Linux RPM x86_64 | `nuxel-amp-v0.3.1-linux-x86_64.rpm` |
+| Linux RPM arm64 | `nuxel-amp-v0.3.1-linux-aarch64.rpm` |
+| Linux DEB x86_64 | `nuxel-amp-v0.3.1-linux-amd64.deb` |
+| Linux DEB arm64 | `nuxel-amp-v0.3.1-linux-arm64.deb` |
+| Nuxel RPM arm64 | `nuxel-amp-v0.3.1-nuxel-aarch64.rpm` |
+| Windows EXE x86_64 | `nuxel-amp-v0.3.1-windows-x64-setup.exe` |
+| macOS x86_64 DMG | `nuxel-amp-v0.3.1-macos-x86_64.dmg` |
+| macOS arm64 DMG | `nuxel-amp-v0.3.1-macos-arm64.dmg` |
+| iOS | `nuxel-amp-v0.3.1-ios.zip` |
 
 The Linux desktop RPM/DEB packages contain the desktop player only. The Nuxel
 RPM is the mobile Fedora OS variant and also installs the optional lock-screen
@@ -61,7 +62,7 @@ audio, calls, screen-off, lockscreen and battery checks remain pending.
 The GTK4/GStreamer player cannot run directly on iOS. `ios/` is a native
 SwiftUI/AVFoundation companion that imports and plays local audio files. The
 workflow builds an unsigned simulator `.app` with XcodeGen/Xcode and packages it
-as `nuxel-amp-0.3.1-ios.zip`. A device/App Store `.ipa` requires Apple Developer
+as `nuxel-amp-v0.3.1-ios.zip`. A device/App Store `.ipa` requires Apple Developer
 signing and provisioning, which are external and not configured.
 
 ## Release gates

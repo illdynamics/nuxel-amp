@@ -131,7 +131,7 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/dmg"
 ditto "$app" "$stage/dmg/Nuxel Amp.app"
 ln -s /Applications "$stage/dmg/Applications"
-dmg="$out/nuxel-amp-$version-macos-$arch.dmg"
+dmg="$out/nuxel-amp-v$version-macos-$arch.dmg"
 hdiutil create -ov -format UDZO -volname 'Nuxel Amp' -srcfolder "$stage/dmg" "$dmg"
 if [ "${AMP_MACOS_SIGNING:-0}" = 1 ]; then
   codesign --force --sign "$AMP_MACOS_APP_IDENTITY" --keychain "$AMP_MACOS_KEYCHAIN" --timestamp "$dmg"
@@ -140,4 +140,4 @@ if [ "${AMP_MACOS_SIGNING:-0}" = 1 ]; then
 else
   printf '%s\n' 'AD-HOC developer preview: no Apple Developer ID or notarization; owner credentials required.' > "$out/macos-$arch-signing-status.txt"
 fi
-(cd "$out"; shasum -a 256 "nuxel-amp-$version-macos-$arch.dmg" > "SHA256SUMS-macos-$arch.txt")
+(cd "$out"; shasum -a 256 "nuxel-amp-v$version-macos-$arch.dmg" > "SHA256SUMS-macos-$arch.txt")
