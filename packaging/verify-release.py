@@ -135,9 +135,9 @@ status_file = out / 'release-trust-status.json'
 status_file.write_text(json.dumps(status, indent=2) + '\n')
 
 notes = ['# Nuxel Amp ' + tag, '',
-         'Native CI and actual installer/runtime checks passed for the complete v0.3.1 release matrix.', '']
+         f'Native CI and actual installer/runtime checks passed for the complete {tag} release matrix.', '']
 if blockers:
-    notes += ['**Developer preview — not a fully trusted signed distribution.**', ''] + ['- ' + w for w in blockers] + [
+    notes += ['**Unsigned preview artifacts — not a fully trusted signed distribution.**', ''] + ['- ' + w for w in blockers] + [
         '', 'No OS security policy changes are included or required by the build. Do not treat this release as a fix for publisher trust.']
 else:
     notes += ['Windows Authenticode and macOS Developer ID/notarization evidence verified by CI.']
