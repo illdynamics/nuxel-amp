@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="amp_background">#FF071018</color>
+    <color name="amp_surface">#FF0D1C26</color>
+    <color name="amp_cyan">#FF3DE1FF</color>
+    <color name="amp_text">#FFE7F8FF</color>
+    <color name="amp_text_muted">#FF9BB7C4</color>
+</resources>

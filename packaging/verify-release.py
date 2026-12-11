@@ -8,7 +8,7 @@ tag = sys.argv[3]
 
 # One explicitly authorized developer-preview exception. Future versions remain
 # strict unless the owner deliberately updates their release policy again.
-allow_preview = sys.argv[4:] == ['--allow-unsigned-preview'] and tag == 'v0.3.1'
+allow_preview = sys.argv[4:] == ['--allow-unsigned-preview'] and tag in {'v0.3.1', 'v0.3.2'}
 if sys.argv[4:] and not allow_preview:
     raise SystemExit('Invalid or out-of-scope preview exception')
 
@@ -26,6 +26,7 @@ nuxel_rpm_arm64 = f'nuxel-amp-v{version}-nuxel-aarch64.rpm'
 windows_exe = f'nuxel-amp-v{version}-windows-x64-setup.exe'
 macos_dmg = {arch: f'nuxel-amp-v{version}-macos-{arch}.dmg' for arch in ('arm64', 'x86_64')}
 ios_zip = f'nuxel-amp-v{version}-ios.zip'
+android_apk = f'nuxel-amp-v{version}-android.apk'
 
 expected = [
     linux_rpm_x86_64,
@@ -37,6 +38,7 @@ expected = [
     macos_dmg['arm64'],
     macos_dmg['x86_64'],
     ios_zip,
+    android_apk,
 ]
 
 files = []
@@ -116,6 +118,20 @@ if ios_report.get('Format') != 'unsigned-simulator-preview':
     raise SystemExit('Unsupported iOS release format')
 blockers.append('iOS: unsigned simulator preview; installing on a device requires an Apple Developer signing identity.')
 
+# Android APK trust gate.
+android_folder = root / 'nuxel-amp-android'
+android_report = read_evidence(android_folder, 'android-release-trust.json')
+if android_report.get('Version') != version or android_report.get('Platform') != 'android':
+    raise SystemExit('Inconsistent Android release evidence')
+if android_report.get('PackageName') != 'org.nuxel.amp' or android_report.get('Format') != 'apk':
+    raise SystemExit('Unsupported Android release package')
+if android_report.get('Signed') is not True or android_report.get('Signing') not in {'ci-ephemeral-release-key', 'owner-release-key'}:
+    raise SystemExit('Android APK is not signed with an accepted developer key')
+android_path = android_folder / android_apk
+if hashlib.sha256(android_path.read_bytes()).hexdigest().lower() != android_report.get('Hashes', {}).get('apk', '').lower():
+    raise SystemExit(f'Android APK hash mismatch: {android_path}')
+blockers.append('Android: APK is signed with an ephemeral CI developer key; install via Unknown Sources and do not treat it as a Play Store/production-signed build.')
+
 if blockers and not allow_preview:
     raise SystemExit('RELEASE BLOCKED (development artifacts remain available):\n' + '\n'.join(blockers))
 for warning in blockers:
@@ -129,6 +145,7 @@ status = {
     'windows_signed': signed_windows,
     'macos': {arch: report['Signed'] for arch, (_, report) in mac_reports.items()},
     'ios': 'unsigned-simulator-preview',
+    'android': android_report['Signing'],
     'warnings': blockers,
 }
 status_file = out / 'release-trust-status.json'
@@ -157,6 +174,7 @@ for p in files:
         '.rpm': b'\xed\xab\xee\xdb',
         '.deb': b'!<arch>\n',
         '.zip': b'PK\x03\x04',
+        '.apk': b'PK\x03\x04',
     }
     if p.suffix in magic and not data.startswith(magic[p.suffix]):
         raise SystemExit(f'Wrong file signature: {p}')

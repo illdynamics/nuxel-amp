@@ -21,7 +21,7 @@ xcodebuild -project ios/NuxelAmp.xcodeproj \
 
 This produces `ios/build/Build/Products/Release-iphonesimulator/Nuxel Amp.app`.
 The release workflow zips that unsigned simulator bundle as
-`nuxel-amp-v0.3.1-ios.zip` as an explicitly labeled developer preview.
+`nuxel-amp-v0.3.2-ios.zip` as an explicitly labeled developer preview.
 
 A real device/App Store `.ipa` requires an Apple Developer team, provisioning
 profile, code signing and (for distribution) notarization. Those credentials

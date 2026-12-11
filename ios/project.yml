@@ -14,8 +14,8 @@ targets:
       path: NuxelAmp/Info.plist
       properties:
         CFBundleDisplayName: Nuxel Amp
-        CFBundleShortVersionString: "0.3.1"
-        CFBundleVersion: "0.3.1"
+        CFBundleShortVersionString: "0.3.2"
+        CFBundleVersion: "0.3.2"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

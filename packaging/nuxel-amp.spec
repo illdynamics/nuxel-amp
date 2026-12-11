@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name: nuxel-amp
-Version: 0.3.1
+Version: 0.3.2
 Release: 1
 Summary: Native classic cyan GTK4 music player (desktop)
 License: MIT

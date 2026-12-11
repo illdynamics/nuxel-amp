@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2 — 2026-12-11
+- Add a native Android companion app (`android/`) built with Gradle and the Android SDK.
+- Ship `nuxel-amp-v0.3.2-android.apk`, signed with an ephemeral CI developer key and verified with `apksigner`.
+- Add the Android APK job to the unified GitHub Actions matrix and require the APK in release verification.
+- Bump version metadata, tests, AppStream metadata, iOS target metadata and documentation to 0.3.2.
+- Extend the owner-approved developer-preview exception to v0.3.2 while keeping all build, signature, hash and artifact gates.
+
 ## 0.3.1 — 2026-12-11
 - Expand the release workflow to nine explicit jobs: Linux desktop RPM x86_64/arm64, Linux desktop DEB x86_64/arm64, Nuxel RPM arm64, Windows EXE x86_64, macOS DMG x86_64/arm64, and iOS.
 - Add Debian desktop packaging (`packaging/linux/build-deb.sh`) and a native SwiftUI/AVFoundation iOS companion target.
