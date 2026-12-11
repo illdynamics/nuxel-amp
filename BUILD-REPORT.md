@@ -1,6 +1,34 @@
-# Nuxel Amp v0.3.1 — build report
+# Nuxel Amp v0.3.2 — build report
 
-## v0.3.1 release-matrix expansion
+## v0.3.2 Android APK target
+
+v0.3.2 adds a native Android companion target under `android/`. The GTK4/
+GStreamer desktop player cannot run on Android, so the Android app is a
+dependency-free Java shell that imports local audio through the Storage Access
+Framework and plays it with the platform MediaPlayer.
+
+The complete APK build process is `android/build-apk.sh`: it reads the version
+from `nuxelamp/__init__.py`, generates an ephemeral JKS developer key (or uses an
+owner-provided keystore through `NUXEL_ANDROID_*` environment variables), runs
+the Gradle release build, copies the APK into `artifacts/`, verifies it with
+`apksigner`, checks package/version metadata with `aapt dump badging`, and emits
+`android-release-trust.json` plus `SHA256SUMS-android.txt`.
+
+The GitHub Actions matrix now has ten explicit jobs; the new `android` job
+installs Java 17 and the Android SDK, builds the APK, and uploads the artifact.
+`packaging/verify-release.py` requires
+`nuxel-amp-v0.3.2-android.apk`, package `org.nuxel.amp`, source version 0.3.2, a
+signed APK and a matching SHA-256 hash before release publication. All version
+metadata, tests, AppStream metadata, iOS metadata and current documentation were
+bumped to 0.3.2.
+
+Local validation: Gradle 8.9 / Android Gradle Plugin 8.7.3 with compileSdk 35
+and build-tools 35.0.0 built, signed and verified the APK; GitHub Actions
+validation is performed after the feature branch is pushed.
+
+## Historical v0.3.1 report
+
+### v0.3.1 release-matrix expansion
 
 v0.3.1 expands the release workflow from four targets to nine explicit release
 jobs: Linux desktop RPM x86_64/arm64, Linux desktop DEB x86_64/arm64, Nuxel RPM

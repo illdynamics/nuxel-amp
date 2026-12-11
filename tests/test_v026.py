@@ -29,7 +29,7 @@ class PortabilityTests(unittest.TestCase):
             f=Path(tmp)/'é # test.wav';f.touch();p=Path(tmp)/'test.m3u8';u=uri(f)
             self.assertEqual(local_path(u),f.resolve());playlist_write(p,[u]);self.assertEqual(playlist_read(p),[u])
     def test_assets_and_version(self):
-        self.assertEqual(__version__,'0.3.1')
+        self.assertEqual(__version__,'0.3.2')
         self.assertTrue((assets_directory()/'classic.css').is_file())
     def test_linux_integrations_are_guarded(self):
         src=(Path(__file__).resolve().parents[1]/'nuxelamp/app.py').read_text(encoding='utf-8')

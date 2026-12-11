@@ -1,4 +1,4 @@
-# Optional custom Nuxel Home lock-screen integration (v0.3.1; unchanged from v0.2.5)
+# Optional custom Nuxel Home lock-screen integration (v0.3.2; unchanged from v0.2.5)
 
 The player already exports standard MPRIS on the graphical user's session bus.
 Phosh or any standard MPRIS client can use it without this patch. The supplied

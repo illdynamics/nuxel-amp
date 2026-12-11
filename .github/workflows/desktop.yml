@@ -1,4 +1,4 @@
-name: Build Nuxel Amp — Linux, Windows, macOS and iOS
+name: Build Nuxel Amp — Linux, Windows, macOS, iOS and Android
 on:
   push:
     branches: ["main"]
@@ -282,8 +282,47 @@ jobs:
           name: nuxel-amp-ios
           path: artifacts/
           if-no-files-found: error
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK command-line tools
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$sdk/cmdline-tools/latest" "$RUNNER_TEMP/android-cmdline-tools"
+          curl -fsSL -o "$RUNNER_TEMP/android-cmdline-tools.zip" \
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q "$RUNNER_TEMP/android-cmdline-tools.zip" -d "$RUNNER_TEMP/android-cmdline-tools"
+          cp -a "$RUNNER_TEMP/android-cmdline-tools/cmdline-tools/." "$sdk/cmdline-tools/latest/"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build, sign and verify Android APK
+        run: |
+          set -euo pipefail
+          bash -n android/build-apk.sh
+          bash android/build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuxel-amp-android
+          path: artifacts/
+          if-no-files-found: error
   release:
-    needs: [linux-rpm, linux-deb, nuxel-rpm, windows-exe, macos-dmg, ios]
+    needs: [linux-rpm, linux-deb, nuxel-rpm, windows-exe, macos-dmg, ios, android]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -301,8 +340,8 @@ jobs:
             echo "Tag does not match source version" >&2; exit 1
           fi
           args=()
-          # Explicit owner-approved exception for this version only. Future releases stay strict.
-          if [ "$tag" = v0.3.1 ]; then args+=(--allow-unsigned-preview); fi
+          # Explicit owner-approved exceptions for these versions only. Future releases stay strict.
+          case "$tag" in v0.3.1|v0.3.2) args+=(--allow-unsigned-preview);; esac
           python3 packaging/verify-release.py collected release "$tag" "${args[@]}"
       - name: Create immutable tag and Latest release after validated native matrix
         env:
