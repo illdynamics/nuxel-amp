@@ -10,6 +10,7 @@
   <provides><binary>nuxel-amp</binary></provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.3" date="2026-12-11"><description><p>Builds a real iOS device IPA with the SwiftUI/AVFoundation companion and publishes it in the validated release matrix.</p></description></release>
     <release version="0.3.2" date="2026-12-11"><description><p>Adds a native Android APK companion target with a complete Gradle build, signing and verification process in the release workflow.</p></description></release>
     <release version="0.3.1" date="2026-12-11"><description><p>Expanded nine-target release matrix with Debian and iOS packaging, split desktop and Nuxel Linux RPMs, and EXE/DMG-only desktop artifacts.</p></description></release>
     <release version="0.3.0" date="2026-12-03"><description><p>Recursive enqueue-only folder drops, paced Mac PCM and bounded fullscreen rendering, verified desktop release signing.</p></description></release>

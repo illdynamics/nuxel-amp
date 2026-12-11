@@ -1,6 +1,6 @@
-# Desktop, iOS and Android build guide — 0.3.2
+# Desktop, iOS and Android build guide — 0.3.3
 
-**Status: v0.3.2 Android APK addition.** The unified workflow builds Linux RPM/DEB, Windows EXE, macOS DMG, an iOS simulator preview and a signed Android APK. No public signing, Play Store signing or hardware validation is claimed.
+**Status: v0.3.3 iOS device IPA addition.** The unified workflow builds Linux RPM/DEB, Windows EXE, macOS DMG, a real unsigned iOS device IPA and a signed Android APK. No public signing, Play Store signing, iOS device signing or hardware validation is claimed.
 
 ## Common source
 
@@ -48,7 +48,7 @@ powershell -NoProfile -File packaging/windows/build.ps1 -Iscc 'C:\Program Files 
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp/Nuxel Amp.exe` plus its `_internal` runtime (not a standalone single-file executable).
-- `artifacts/nuxel-amp-v0.3.2-windows-x64-setup.exe` (Inno installer).
+- `artifacts/nuxel-amp-v0.3.3-windows-x64-setup.exe` (Inno installer).
 
 The EXE installs per-machine and requires administration at install time, not
 runtime. Application settings are under `%LOCALAPPDATA%\Nuxel Amp`. Uninstall
@@ -67,7 +67,7 @@ bash packaging/macos/build.sh
 
 Outputs if the build succeeds:
 - `dist/Nuxel Amp.app` (native bundle; keep contents intact).
-- `artifacts/nuxel-amp-v0.3.2-macos-<arch>.dmg` (drag app to Applications).
+- `artifacts/nuxel-amp-v0.3.3-macos-<arch>.dmg` (drag app to Applications).
 
 The app stores user data in `~/Library/Application Support/Nuxel Amp`. The build
 script verifies ad-hoc app signing, not Developer ID or notarization. Public
@@ -137,7 +137,26 @@ Default PR and unconfigured main builds remain ad-hoc signed developer previews.
 
 Never commit credentials or post them in chat. The main release runner imports both identities into a temporary keychain, signs nested Mach-O code and the outer app with hardened runtime, notarizes/staples the app, signs/notarizes/staples the app and DMG, checks installed-app Gatekeeper assessment and emits per-architecture status evidence. It fails if enabled credentials or notarization fail; if not configured, it emits a clear ad-hoc status instead. No disabling Gatekeeper, removing quarantine or broad library-validation exemptions in the build. Signed mode requires a native test with actual owner credentials. Apple guide: https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution . Windows trusted release gate remains unchanged.
 
-## v0.3.2 Android and release changes
+## v0.3.3 iOS device IPA
+
+The iOS companion now produces a real unsigned device IPA. On macOS with
+XcodeGen installed, run:
+
+```bash
+brew install xcodegen
+bash ios/build-ipa.sh
+```
+
+`ios/build-ipa.sh` compiles for `generic/platform=iOS` (`arm64`) without code
+signing, validates the Mach-O executable and Info.plist version, and packages
+`Payload/Nuxel Amp.app` into `artifacts/nuxel-amp-v0.3.3-ios.ipa` plus
+`ios-release-trust.json` and `SHA256SUMS-ios.txt`. The IPA is unsigned, so
+normal device installation requires an Apple Developer signing identity. To sign,
+remove the `CODE_SIGNING_ALLOWED=NO`/`CODE_SIGNING_REQUIRED=NO`/
+`CODE_SIGN_IDENTITY=""` overrides and supply your signing team, provisioning
+profile and identity.
+
+## v0.3.2 Android and release changes (historical)
 
 A native Android companion now lives in `android/`. It is a dependency-free
 Java app that imports local audio through the Storage Access Framework and plays
@@ -154,7 +173,7 @@ with an ephemeral JKS CI developer key unless `NUXEL_ANDROID_KEYSTORE` plus the
 matching `NUXEL_ANDROID_STORE_PASSWORD`, `NUXEL_ANDROID_KEY_PASSWORD` and
 `NUXEL_ANDROID_KEY_ALIAS` variables are supplied, verifies it with `apksigner`,
 checks `org.nuxel.amp` and the source version with `aapt`, and writes
-`artifacts/nuxel-amp-v0.3.2-android.apk` plus `android-release-trust.json` and
+`artifacts/nuxel-amp-v0.3.3-android.apk` plus `android-release-trust.json` and
 `SHA256SUMS-android.txt`. The CI key installs directly on a device but is not a
 Play Store or production signing identity.
 
@@ -162,7 +181,7 @@ Play Store or production signing identity.
 Drops always enqueue, including recursive directories; the old select/autoplay setting is removed. Mac uses paced 20 ms audio buffers and a bounded raster surface to reduce expensive Retina vector rendering; native tests require sustained cadence. All PE payloads including cairo.dll, gtk-4-1.dll and harfbuzz.dll must carry portable trusted timestamped signatures, not just the installer. Both macOS installers on both architectures must be notarized and installation-tested; release gate reports missing Windows or Mac identity configuration before creating the tag. Configure the signing identities using the Windows and macOS release signing sections above. If using Azure Artifact Signing, check Public Trust eligibility (EU organizations are supported; individual eligibility is region-limited) at https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart . Alternatively use a publicly trusted code-signing certificate/service. No private credentials should be sent in chat. After provisioning, run the desktop workflow on main; the source version determines the tag. PR release job is intentionally skipped. Do not manually create a tag for an unsigned build or disable Smart App Control/Gatekeeper. Ordinary SmartScreen reputation or enterprise policy may still affect signed software; physical testing remains required.
 
 
-**v0.3.2 release-policy exception (owner authorized):** missing Windows public-trust credentials, missing Mac Developer ID/notarization, the unsigned iOS simulator preview and the ephemeral Android CI developer key are warnings for this version's explicitly labeled developer preview, not blockers. The main workflow still requires every native job, installer probes on each desktop target, APK signature and metadata checks, required DLL inventory and exact artifact hashes. Configured signing must still succeed; false or inconsistent trust evidence fails. The release includes release-trust-status.json and accurate release notes, and publishes v0.3.2 as the Latest release from main. Subsequent versions retain strict signing by default. No Windows/macOS/Android security controls are modified.
+**v0.3.3 release-policy exception (owner authorized):** missing Windows public-trust credentials, missing Mac Developer ID/notarization, the unsigned iOS device IPA and the ephemeral Android CI developer key are warnings for this version's explicitly labeled developer preview, not blockers. The main workflow still requires every native job, installer probes on each desktop target, APK signature and metadata checks, required DLL inventory and exact artifact hashes. Configured signing must still succeed; false or inconsistent trust evidence fails. The release includes release-trust-status.json and accurate release notes, and publishes v0.3.3 as the Latest release from main. Subsequent versions retain strict signing by default. No Windows/macOS/Android/iOS security controls are modified.
 
 Mac cadence retry keeps 5 Hz analyzed PCM and 5 FPS mapped redraw acceptance, logs both alongside packet and timer rates, and moves the 20 ms splitter before the tee. Native verification pending.
 

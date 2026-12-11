@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name: nuxel-amp-nuxel
-Version: 0.3.2
+Version: 0.3.3
 Release: 1
 Summary: Nuxel Amp for the Nuxel mobile Fedora OS
 License: MIT
