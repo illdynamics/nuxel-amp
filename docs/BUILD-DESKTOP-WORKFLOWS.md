@@ -72,8 +72,8 @@ source-only builds. On a successful reviewed main build the gated release job
 creates `v0.3.1` and expects the complete matrix above plus `SHA256SUMS.txt`,
 dependency manifests, test logs and release trust evidence. Use branch builds
 first. Create the tag only once reviewed; do not delete or force-move existing
-tags or publish without authorization. The included release workflow makes a
-prerelease draft, not a public release.
+tags or publish without authorization. The included release workflow creates a
+draft, verifies the complete asset set, then publishes it as the Latest release.
 
 **v0.3.1 release-policy exception (owner authorized):** missing Windows
 public-trust credentials, missing Mac Developer ID/notarization and the unsigned
@@ -82,5 +82,5 @@ developer preview, not blockers. The main workflow still requires every native
 build job, installer/probe check, required DLL inventory and exact installer
 hashes. Configured signing must still succeed; false or inconsistent trust
 evidence fails. The release includes release-trust-status.json and accurate
-release notes, and publishes a prerelease from main. Subsequent versions retain
+release notes, and publishes v0.3.1 as the Latest release from main. Subsequent versions retain
 strict signing by default. No Windows/macOS security controls are modified.

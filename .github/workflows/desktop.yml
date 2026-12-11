@@ -302,7 +302,7 @@ jobs:
           # Explicit owner-approved exception for this version only. Future releases stay strict.
           if [ "$tag" = v0.3.1 ]; then args+=(--allow-unsigned-preview); fi
           python3 packaging/verify-release.py collected release "$tag" "${args[@]}"
-      - name: Create immutable tag and prerelease after validated native matrix
+      - name: Create immutable tag and Latest release after validated native matrix
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

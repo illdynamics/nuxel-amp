@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Called only by the validated main release job. Recover interrupted draft
-# uploads; never move a different commit's tag or overwrite public assets.
+# uploads and publish the validated tag as the Latest (non-prerelease)
+# release; never move a different commit's tag or overwrite public assets.
 set -euo pipefail
 tag="$1"; stage="$2"; sha="$3"
 test "$GITHUB_REF" = refs/heads/main
@@ -20,7 +21,7 @@ else
 fi
 # Creating a draft first ensures a partly uploaded release is never published.
 if ! gh release view "$tag" --json isDraft,assets,tagName > "$RUNNER_TEMP/amp-release.json"; then
-  gh release create "$tag" --verify-tag --draft --prerelease --title "Nuxel Amp $tag" --notes-file "$stage/RELEASE-NOTES.md"
+  gh release create "$tag" --verify-tag --draft --latest --title "Nuxel Amp $tag" --notes-file "$stage/RELEASE-NOTES.md"
   gh release view "$tag" --json isDraft,assets,tagName > "$RUNNER_TEMP/amp-release.json"
 fi
 if [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["isDraft"])' "$RUNNER_TEMP/amp-release.json")" = True ]; then
@@ -42,6 +43,24 @@ if len(actual)!=len(assets) or actual!=expected:
 print(f'Verified {len(actual)} uploaded release assets')
 PY
 if [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["isDraft"])' "$RUNNER_TEMP/amp-release.json")" = True ]; then
-  gh release edit "$tag" --draft=false --prerelease
+  gh release edit "$tag" --draft=false --prerelease=false --latest
+else
+  # Promote an already-published prerelease to the Latest release without
+  # touching its assets or tag.
+  gh release edit "$tag" --prerelease=false --latest
 fi
-gh release view "$tag" --json tagName,isDraft,isPrerelease,assets,url
+gh release view "$tag" --json tagName,isDraft,isPrerelease,assets,url > "$RUNNER_TEMP/amp-release.json"
+python3 - "$RUNNER_TEMP/amp-release.json" <<'PY'
+import json,sys
+release=json.load(open(sys.argv[1]))
+if release["isDraft"] or release["isPrerelease"]:
+    raise SystemExit("Release must be published as a non-prerelease Latest release")
+print(f"Verified {release['tagName']} is non-draft and non-prerelease")
+PY
+latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+if [ "$latest" != "$tag" ]; then
+  echo "Release $tag is not Latest; GitHub reports $latest" >&2
+  exit 1
+fi
+echo "Verified $tag is the Latest release"
+cat "$RUNNER_TEMP/amp-release.json"
